@@ -1,0 +1,17 @@
+{
+    "name": "tsoikko",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "build": "pnpm --filter @tsoikko/core run build && pnpm --filter @tsoikko/fi run build",
+        "bundle:fi": "pnpm --filter @tsoikko/fi run bundle",
+        "typecheck": "pnpm --filter @tsoikko/core run build && pnpm -r run typecheck",
+        "test": "pnpm run build && node --test test/**/*.test.ts",
+        "sync-upstream": "node scripts/sync-upstream.ts"
+    },
+    "devDependencies": {
+        "@types/node": "^25.3.0",
+        "esbuild": "0.28.2",
+        "typescript": "^7.0.2"
+    }
+}

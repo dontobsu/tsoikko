@@ -1,0 +1,27 @@
+{
+    "name": "@tsoikko/core",
+    "version": "0.1.0",
+    "description": "Pure TypeScript port of libvoikko (Finnish VFST runtime) and VFST/LEXC FST compiler",
+    "license": "MPL-2.0",
+    "type": "module",
+    "exports": {
+        ".": {
+            "types": "./dist/index.d.ts",
+            "default": "./dist/index.js"
+        },
+        "./fst": {
+            "types": "./dist/fst/index.d.ts",
+            "default": "./dist/fst/index.js"
+        }
+    },
+    "files": [
+        "LICENSE",
+        "dist",
+        "src"
+    ],
+    "scripts": {
+        "build": "node ../../scripts/build-pkg.mjs",
+        "prepack": "npm run build",
+        "typecheck": "tsc --noEmit"
+    }
+}
