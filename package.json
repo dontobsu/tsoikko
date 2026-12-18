@@ -3,6 +3,7 @@
     "private": true,
     "type": "module",
     "scripts": {
+        "prepare": "pnpm run build",
         "build": "pnpm --filter @tsoikko/core run build && pnpm --filter @tsoikko/fi run build",
         "bundle:fi": "pnpm --filter @tsoikko/fi run bundle",
         "typecheck": "pnpm --filter @tsoikko/core run build && pnpm -r run typecheck",

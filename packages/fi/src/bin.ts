@@ -40,6 +40,7 @@ interface WorkerRequest {
     extraWordlistPaths?: string[];
     extraWordlistXmls?: string[];
     extraUsage?: string[];
+    style?: string[];
     sourceid?: boolean;
     includeAutocorrect?: boolean;
     variant?: string;
@@ -48,6 +49,13 @@ interface WorkerRequest {
     wordClasses?: string[];
     vowelType?: "a" | "ä" | "aä";
     characteristicOnly?: boolean;
+}
+
+function splitListArg(value: string): string[] {
+    return value
+        .split(",")
+        .map((s) => s.trim())
+        .filter((s) => s.length > 0);
 }
 
 function parseVowelTypeOpt(v?: string): VowelTypeValue {
@@ -63,7 +71,7 @@ function printUsage(): void {
             "Usage: tsoikko-fi <command> [options]",
             "",
             "Commands:",
-            "  build   --out <dir> [--data-dir <dir>] [--extra-xml <path>]... [--extra-usage <name>]... [--sourceid] [--no-autocorrect] [--variant <name>]",
+            "  build   --out <dir> [--data-dir <dir>] [--extra-xml <path>]... [--style <list>]... [--extra-usage <list>]... [--sourceid] [--no-autocorrect] [--variant <name>] [--description <text>]",
             "  inflect --word <word> --class <wclass> [--class <wclass>...] [--data-dir <dir>] [--characteristic-only] [--vtype a|ä|aä]",
             "  serve   Persistent NDJSON worker reading JSON commands from stdin and writing responses to stdout",
             "",
@@ -96,6 +104,9 @@ function handleBuild(req: WorkerRequest): Record<string, unknown> {
             sourceid: req.sourceid ?? false,
             ...(req.extraUsage && req.extraUsage.length > 0
                 ? { extraUsage: req.extraUsage }
+                : {}),
+            ...(req.style && req.style.length > 0
+                ? { style: req.style }
                 : {}),
         },
         includeAutocorrect: req.includeAutocorrect ?? true,
@@ -205,6 +216,7 @@ async function main(): Promise<void> {
             cmd: "build",
             extraWordlistPaths: [],
             extraUsage: [],
+            style: [],
         };
         for (let i = 1; i < args.length; i++) {
             const a = args[i]!;
@@ -215,7 +227,9 @@ async function main(): Promise<void> {
             } else if (a === "--extra-xml" && i + 1 < args.length) {
                 req.extraWordlistPaths!.push(args[++i]!);
             } else if (a === "--extra-usage" && i + 1 < args.length) {
-                req.extraUsage!.push(args[++i]!);
+                req.extraUsage!.push(...splitListArg(args[++i]!));
+            } else if (a === "--style" && i + 1 < args.length) {
+                req.style!.push(...splitListArg(args[++i]!));
             } else if (a === "--sourceid") {
                 req.sourceid = true;
             } else if (a === "--no-autocorrect") {

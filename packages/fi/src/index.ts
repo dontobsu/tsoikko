@@ -71,6 +71,7 @@ export {
     type InflectionRule,
     type InflectionSuggestion,
     type InflectionType,
+    type InflectionWordClass,
     inflectWord,
     inflectWordWithType,
     kotusGradClass,

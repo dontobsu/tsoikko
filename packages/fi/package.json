@@ -20,7 +20,15 @@
         "dist",
         "src"
     ],
-    "dependencies": {
+    "peerDependencies": {
+        "@tsoikko/core": ">=0.1.0"
+    },
+    "peerDependenciesMeta": {
+        "@tsoikko/core": {
+            "optional": true
+        }
+    },
+    "devDependencies": {
         "@tsoikko/core": "workspace:*"
     },
     "scripts": {

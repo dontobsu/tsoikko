@@ -72,6 +72,11 @@ describe("@tsoikko/fi inflection previewer", () => {
             characteristicOnly: true,
         });
         assert.ok(antaaSuggs.some((s) => s.infclass === "kaivaa-av1"));
+        assert.ok(antaaSuggs.every((s) => s.wordClass === "verbi"));
+
+        // Non-inflecting word classes return no inflection suggestions
+        assert.deepEqual(suggestInflections("hyvin", ["adverb"], { tables }), []);
+        assert.deepEqual(suggestInflections("esim", ["abbreviation"], { tables }), []);
     });
 });
 

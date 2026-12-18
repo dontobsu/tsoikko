@@ -773,6 +773,31 @@ const ALL_CLASSMAP_CANDIDATES: readonly CandidateSpec[] = (() => {
     return out;
 })();
 
+export type InflectionWordClass = "subst" | "verbi";
+
+const SUBST_WORD_CLASSES = new Set([
+    "adjective",
+    "noun",
+    "pnoun_firstname",
+    "pnoun_lastname",
+    "pnoun_place",
+    "pnoun_misc",
+]);
+
+function resolveInflectionWordClass(
+    wordClasses: readonly string[],
+): InflectionWordClass | null {
+    for (let i = 0; i < wordClasses.length; i++) {
+        if (SUBST_WORD_CLASSES.has(wordClasses[i]!)) {
+            return "subst";
+        }
+    }
+    if (wordClasses.includes("verb")) {
+        return "verbi";
+    }
+    return null;
+}
+
 export interface DefaultInflectionTables {
     readonly subst: readonly InflectionType[];
     readonly verb: readonly InflectionType[];
@@ -793,6 +818,7 @@ export function loadDefaultInflectionTypes(
 
 export interface InflectionSuggestion {
     readonly infclass: string;
+    readonly wordClass: InflectionWordClass;
     readonly kotusClasses: readonly string[];
     readonly kotusGradClass: string;
     readonly forms: readonly InflectedWord[];
@@ -814,9 +840,13 @@ export function suggestInflections(
     wordClasses: readonly string[],
     options: SuggestInflectionsOptions = {},
 ): InflectionSuggestion[] {
+    const wordClass = resolveInflectionWordClass(wordClasses);
+    if (wordClass === null) {
+        return [];
+    }
+
     const tables = options.tables ?? loadDefaultInflectionTypes(options.dataDir);
-    const isVerb = wordClasses.includes("verb");
-    const affTypes = isVerb ? tables.verb : tables.subst;
+    const affTypes = wordClass === "verbi" ? tables.verb : tables.subst;
     const byClass = getTypeListByClass(affTypes);
     const classmap = getDefaultClassmap();
     const vowelType = options.vowelType ?? VowelType.DEFAULT;
@@ -853,6 +883,7 @@ export function suggestInflections(
             if (forms.length > 0) {
                 suggestions.push({
                     infclass: cand.joInfclass,
+                    wordClass,
                     kotusClasses: infType.kotusClasses,
                     kotusGradClass: kotusGradClass(infType, word, cand.gradclass),
                     forms: characteristicOnly
