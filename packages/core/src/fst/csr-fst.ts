@@ -133,19 +133,25 @@ export class FstBuilder {
         const outOut = new Uint16Array(m);
         const outTarget = new Int32Array(m);
 
+        const head = this.head;
+        const arcNext = this.arcNext;
+        const arcIn = this.arcIn;
+        const arcOut = this.arcOut;
+        const arcTarget = this.arcTarget;
+
         let pos = 0;
         for (let s = 0; s < n; s++) {
             stateOffset[s] = pos;
             // Count outgoing arcs for state s, then write in insertion order
             let count = 0;
-            for (let e = this.head[s]!; e !== -1; e = this.arcNext[e]!) {
+            for (let e = head[s]!; e !== -1; e = arcNext[e]!) {
                 count++;
             }
             let writeIdx = pos + count - 1;
-            for (let e = this.head[s]!; e !== -1; e = this.arcNext[e]!) {
-                outIn[writeIdx] = this.arcIn[e]!;
-                outOut[writeIdx] = this.arcOut[e]!;
-                outTarget[writeIdx] = this.arcTarget[e]!;
+            for (let e = head[s]!; e !== -1; e = arcNext[e]!) {
+                outIn[writeIdx] = arcIn[e]!;
+                outOut[writeIdx] = arcOut[e]!;
+                outTarget[writeIdx] = arcTarget[e]!;
                 writeIdx--;
             }
             pos += count;

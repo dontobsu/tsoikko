@@ -11,30 +11,18 @@
 
 import { CharType, getCharType, isFinnishQuotationMark } from "../character/charset.ts";
 
-export const TokenType = {
-	NONE: 0,
-	WORD: 1,
-	PUNCTUATION: 2,
-	WHITESPACE: 3,
-	UNKNOWN: 4,
-	OPAQUE: 5,
-} as const;
-
-export type TokenTypeValue = (typeof TokenType)[keyof typeof TokenType];
-
-export const TOKEN_TYPE_NAMES: readonly string[] = [
-	"NONE",
-	"WORD",
-	"PUNCTUATION",
-	"WHITESPACE",
-	"UNKNOWN",
-	"OPAQUE",
-];
+export type TokenType =
+	| "none"
+	| "word"
+	| "punctuation"
+	| "whitespace"
+	| "unknown"
+	| "opaque";
 
 export const DEFAULT_OPAQUE_CODE_POINT = 0xfffc;
 
 export interface Token {
-	readonly type: TokenTypeValue;
+	readonly type: TokenType;
 	readonly text: string;
 	readonly start: number;
 	readonly length: number;
@@ -246,11 +234,11 @@ export function nextTokenParts(
 	text: string,
 	start: number,
 	options: TokenizerOptions,
-	out: { type: TokenTypeValue; length: number },
+	out: { type: TokenType; length: number },
 ): void {
 	const textlen = text.length - start;
 	if (textlen <= 0) {
-		out.type = TokenType.NONE;
+		out.type = "none";
 		out.length = 0;
 		return;
 	}
@@ -285,11 +273,11 @@ export function nextTokenParts(
 				) {
 					end++;
 				}
-				out.type = TokenType.OPAQUE;
+				out.type = "opaque";
 				out.length = end;
 				return;
 			}
-			out.type = TokenType.OPAQUE;
+			out.type = "opaque";
 			out.length = matchedLen;
 			return;
 		}
@@ -298,35 +286,35 @@ export function nextTokenParts(
 	switch (getCharType(c0)) {
 		case CharType.LETTER:
 		case CharType.DIGIT:
-			out.type = TokenType.WORD;
+			out.type = "word";
 			out.length = wordLength(text, start, options);
 			return;
 		case CharType.WHITESPACE: {
 			for (let i = 1; i < textlen; i++) {
 				if (getCharType(text.charCodeAt(start + i)) !== CharType.WHITESPACE) {
-					out.type = TokenType.WHITESPACE;
+					out.type = "whitespace";
 					out.length = i;
 					return;
 				}
 			}
-			out.type = TokenType.WHITESPACE;
+			out.type = "whitespace";
 			out.length = textlen;
 			return;
 		}
 		case CharType.PUNCTUATION:
 			if (c0 === 0x2d /* '-' */ || c0 === 0x2010 || c0 === 0x2011) {
 				if (textlen === 1) {
-					out.type = TokenType.PUNCTUATION;
+					out.type = "punctuation";
 					out.length = 1;
 					return;
 				}
 				const wlen = wordLength(text, start + 1, options);
 				if (wlen === 0) {
-					out.type = TokenType.PUNCTUATION;
+					out.type = "punctuation";
 					out.length = 1;
 					return;
 				}
-				out.type = TokenType.WORD;
+				out.type = "word";
 				out.length = wlen + 1;
 				return;
 			}
@@ -336,11 +324,11 @@ export function nextTokenParts(
 				text.charCodeAt(start + 1) === 0x2e &&
 				text.charCodeAt(start + 2) === 0x2e
 			) {
-				out.type = TokenType.PUNCTUATION;
+				out.type = "punctuation";
 				out.length = 3;
 				return;
 			}
-			out.type = TokenType.PUNCTUATION;
+			out.type = "punctuation";
 			out.length = 1;
 			return;
 		case CharType.UNKNOWN:
@@ -351,11 +339,11 @@ export function nextTokenParts(
 				text.charCodeAt(start + 1) >= 0xdc00 &&
 				text.charCodeAt(start + 1) <= 0xdfff
 			) {
-				out.type = TokenType.UNKNOWN;
+				out.type = "unknown";
 				out.length = 2;
 				return;
 			}
-			out.type = TokenType.UNKNOWN;
+			out.type = "unknown";
 			out.length = 1;
 			return;
 	}
@@ -365,9 +353,9 @@ export function nextToken(
 	text: string,
 	start: number,
 	options: TokenizerOptions,
-): { type: TokenTypeValue; length: number } {
-	const out: { type: TokenTypeValue; length: number } = {
-		type: TokenType.NONE,
+): { type: TokenType; length: number } {
+	const out: { type: TokenType; length: number } = {
+		type: "none",
 		length: 0,
 	};
 	nextTokenParts(text, start, options, out);
@@ -376,15 +364,15 @@ export function nextToken(
 
 export function tokenize(text: string, options: TokenizerOptions): Token[] {
 	const result: Token[] = [];
-	const scratch: { type: TokenTypeValue; length: number } = {
-		type: TokenType.NONE,
+	const scratch: { type: TokenType; length: number } = {
+		type: "none",
 		length: 0,
 	};
 	let pos = 0;
 	const len = text.length;
 	while (pos < len) {
 		nextTokenParts(text, pos, options, scratch);
-		if (scratch.type === TokenType.NONE) {
+		if (scratch.type === "none") {
 			break;
 		}
 		result.push({

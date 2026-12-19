@@ -7,7 +7,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { compileLexcToVfst } from "../../packages/core/src/fst/index.ts";
-import { tokenize, TokenType, Voikko } from "../../packages/core/src/index.ts";
+import { Voikko } from "../../packages/core/src/index.ts";
+import { tokenize } from "../../packages/core/src/internals.ts";
 import { loadTestDictionary } from "../helpers/dict.ts";
 
 describe("core bugfixes: flag diacritic state isolation", () => {
@@ -31,7 +32,7 @@ LEXICON Loop
             invert: true,
             applyRewriteRules: false,
         });
-        const voikko = new Voikko(bytes, { spellerCacheSize: -1 });
+        const voikko = new Voikko(bytes);
         assert.equal(voikko.spell("kissa"), true);
 
         // Long word triggers early exit (maxOutputLen / stackDepth) while LOCK flag is set
@@ -43,9 +44,7 @@ LEXICON Loop
 
     it("does not poison Finnish dictionary runtime on 240-char repeated compounds", () => {
         const { morVfst } = loadTestDictionary();
-        const voikko = new Voikko(morVfst, {
-            spellerCacheSize: -1,
-        });
+        const voikko = new Voikko(morVfst);
         assert.equal(voikko.spell("ja"), true);
         assert.equal(voikko.spell("kissa"), true);
 
@@ -72,12 +71,12 @@ describe("core bugfixes: supplementary Unicode and native UTF-16 offsets", () =>
 
         const emojiTok = tokens.find((t) => t.text === "😀");
         assert.ok(emojiTok, "Emoji surrogate pair must remain a single token");
-        assert.equal(emojiTok.type, TokenType.UNKNOWN);
+        assert.equal(emojiTok.type, "unknown");
         assert.equal(emojiTok.length, 2);
 
         const suppTok = tokens.find((t) => t.text === "𐐷");
         assert.ok(suppTok, "Supplementary Unicode character must remain a single token");
-        assert.equal(suppTok.type, TokenType.UNKNOWN);
+        assert.equal(suppTok.type, "unknown");
         assert.equal(suppTok.length, 2);
 
         const koiraTok = tokens.find((t) => t.text === "koira");
@@ -115,7 +114,7 @@ LEXICON Root
         assert.equal(sents[1]!.text, "Koira 𐐷.");
     });
 
-    it("invalidates SpellerCache when hyphen acceptance options change", () => {
+    it("supports immutable Voikko instances sharing one transducer with independent options", () => {
         const lexc = `
 Multichar_Symbols
 [Ln] [Sn] [Ny]
@@ -128,15 +127,13 @@ LEXICON Root
             invert: true,
             applyRewriteRules: false,
         });
-        const voikko = new Voikko(bytes, { spellerCacheSize: 0 });
-        assert.equal(voikko.spell("kis-sa"), false);
-        voikko.setAcceptExtraHyphens(true);
-        assert.equal(voikko.spell("kis-sa"), true);
-        voikko.setAcceptExtraHyphens(false);
-        assert.equal(voikko.spell("kis-sa"), false);
+        const base = new Voikko(bytes);
+        const extraHyphens = new Voikko(base.transducer, { acceptExtraHyphens: true });
+        assert.equal(base.spell("kis-sa"), false);
+        assert.equal(extraHyphens.spell("kis-sa"), true);
     });
 
-    it("supports consumer-provided CacheStore instances and invalidates on option changes or clearCaches()", () => {
+    it("supports consumer-provided CacheStore instances and clearCaches()", () => {
         const lexc = `
 Multichar_Symbols
 [Ln] [Sn] [Ny]
@@ -151,7 +148,7 @@ LEXICON Root
         });
         const spellMap = new Map<string, boolean>();
         const suggestMap = new Map<string, readonly string[]>();
-        const grammarTokenMap = new Map<string, number>();
+        const grammarTokenMap = new Map<string, unknown>();
         const dotWordMap = new Map<string, boolean>();
 
         const voikko = new Voikko(bytes, {
@@ -176,13 +173,6 @@ LEXICON Root
         voikko.grammarErrors("Kissa on kotona. Kissa.");
         assert.ok(grammarTokenMap.has("Kissa"));
         assert.ok(dotWordMap.has("kotona."));
-
-        // Option toggle clears spell/suggest caches automatically
-        voikko.setAcceptExtraHyphens(true);
-        assert.equal(spellMap.size, 0);
-        assert.equal(suggestMap.size, 0);
-        assert.equal(dotWordMap.size, 0);
-        assert.equal(voikko.spell("kis-sa"), true);
 
         // Explicit clearCaches() clears all attached caches
         voikko.clearCaches();

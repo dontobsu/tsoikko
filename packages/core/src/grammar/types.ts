@@ -6,8 +6,8 @@
  * Original Code Copyright (C) 2008 - 2012 Harri Pitkänen <hatapitk@iki.fi>.
  */
 
-import type { SentenceTypeValue } from "../sentence/sentence.ts";
-import type { TokenTypeValue } from "../tokenizer/tokenizer.ts";
+import type { SentenceType } from "../sentence/sentence.ts";
+import type { TokenType } from "../tokenizer/tokenizer.ts";
 import type { RawGrammarError } from "./error.ts";
 
 export const FollowingVerbType = {
@@ -23,7 +23,7 @@ export const MAX_TOKENS_IN_SENTENCE = 500;
 export const MAX_SENTENCES_IN_PARAGRAPH = 200;
 
 export interface GrammarToken {
-	type: TokenTypeValue;
+	type: TokenType;
 	str: string;
 	tokenlen: number;
 	pos: number;
@@ -43,7 +43,7 @@ export interface GrammarToken {
 }
 
 export interface GrammarSentence {
-	type: SentenceTypeValue;
+	type: SentenceType;
 	pos: number;
 	tokens: GrammarToken[];
 }
@@ -56,19 +56,19 @@ export type AppendGrammarError = (error: RawGrammarError) => void;
 
 /**
  * Inserts a grammar error into a sorted error array while preserving
- * insertion order for equal `startPos` values (matching `GcCache::appendError`).
+ * insertion order for equal `start` values (matching `GcCache::appendError`).
  */
 export function appendSortedGrammarError(
 	errors: RawGrammarError[],
 	entry: RawGrammarError,
 ): void {
 	const len = errors.length;
-	if (len === 0 || errors[len - 1]!.startPos <= entry.startPos) {
+	if (len === 0 || errors[len - 1]!.start <= entry.start) {
 		errors.push(entry);
 		return;
 	}
 	let idx = len - 1;
-	while (idx > 0 && errors[idx - 1]!.startPos > entry.startPos) {
+	while (idx > 0 && errors[idx - 1]!.start > entry.start) {
 		idx--;
 	}
 	errors.splice(idx, 0, entry);

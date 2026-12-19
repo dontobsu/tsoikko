@@ -15,7 +15,6 @@ import {
 	upperCode,
 } from "../character/simple-char.ts";
 import type { VoikkoRuntimeOptions } from "../spellchecker/types.ts";
-import { TokenType } from "../tokenizer/tokenizer.ts";
 import {
 	CaseType,
 	isChapterNumber,
@@ -23,7 +22,6 @@ import {
 	isPossibleListItem,
 	voikkoCasetype,
 } from "../utils/case.ts";
-import { GrammarErrorCode } from "./error.ts";
 import type {
 	AppendGrammarError,
 	GrammarParagraph,
@@ -63,7 +61,7 @@ function shouldSkipSentence(sentence: GrammarSentence): boolean {
 		if (t.str.charCodeAt(0) === 0x201c /* '“' */) {
 			return true;
 		}
-		if (t.type !== TokenType.WORD) {
+		if (t.type !== "word") {
 			continue;
 		}
 		for (let j = 0; j < t.tokenlen; j++) {
@@ -112,7 +110,7 @@ function getTokensUntilNextWord(context: CapitalizationContext): GrammarToken[] 
 			context.nextWord = null;
 			break;
 		}
-		if (token.type === TokenType.WORD || token.type === TokenType.OPAQUE) {
+		if (token.type === "word" || token.type === "opaque") {
 			context.nextWord = token;
 			break;
 		}
@@ -134,7 +132,7 @@ function containsToken(tokens: readonly GrammarToken[], expectedText: string): b
 function lastPunctuationEndsSentence(tokens: readonly GrammarToken[]): boolean {
 	for (let i = tokens.length - 1; i >= 0; i--) {
 		const t = tokens[i]!;
-		if (t.type === TokenType.PUNCTUATION) {
+		if (t.type === "punctuation") {
 			const c = t.str.charCodeAt(0);
 			if (c !== 0x2c /* ',' */) {
 				return c === 0x2e /* '.' */ || c === 0x3f /* '?' */ || c === 0x21 /* '!' */;
@@ -162,7 +160,7 @@ function pushAndPopQuotes(
 	let hasQuotes = false;
 	for (let i = 0; i < tokens.length; i++) {
 		const t = tokens[i]!;
-		if (t.type === TokenType.PUNCTUATION) {
+		if (t.type === "punctuation") {
 			const c = t.str.charCodeAt(0);
 			if (isFinnishQuotationMark(c)) {
 				hasQuotes = true;
@@ -181,9 +179,9 @@ function pushAndPopQuotes(
 			} else if (c === 0x29 /* ')' */ || c === 0x5d /* ']' */) {
 				if (context.quotes.length === 0) {
 					context.appendError({
-						errorCode: GrammarErrorCode.MISPLACED_CLOSING_PARENTHESIS,
-						startPos: t.pos,
-						errorLen: 1,
+						code: "misplaced_closing_parenthesis",
+						start: t.pos,
+						length: 1,
 						suggestions: [],
 					});
 				} else {
@@ -205,7 +203,7 @@ function listItemClosingParenCount(
 	separators: readonly GrammarToken[],
 	acceptDottedListMarkers: boolean,
 ): number {
-	if (word.type !== TokenType.WORD || separators.length === 0) {
+	if (word.type !== "word" || separators.length === 0) {
 		return 0;
 	}
 	if (!isPossibleListItem(word.str)) {
@@ -262,16 +260,16 @@ function inUpper(context: CapitalizationContext): CapitalizationStateValue {
 	}
 	const c0 = word.str.charCodeAt(0);
 	if (
-		word.type === TokenType.WORD &&
+		word.type === "word" &&
 		!isUpperCode(c0) &&
 		!isDigitCode(c0) &&
 		!word.possibleSentenceStart
 	) {
 		const suggestion = String.fromCharCode(upperCode(c0)) + word.str.slice(1);
 		context.appendError({
-			errorCode: GrammarErrorCode.WRITE_FIRST_UPPERCASE,
-			startPos: word.pos,
-			errorLen: word.tokenlen,
+			code: "write_first_uppercase",
+			start: word.pos,
+			length: word.tokenlen,
 			suggestions: [suggestion],
 		});
 	}
@@ -291,7 +289,7 @@ function inUpper(context: CapitalizationContext): CapitalizationStateValue {
 	if (
 		isInteger(word.str) &&
 		tokenBeforeWord !== null &&
-		tokenBeforeWord.type !== TokenType.WHITESPACE
+		tokenBeforeWord.type !== "whitespace"
 	) {
 		return CapitalizationState.DONT_CARE;
 	}
@@ -299,7 +297,7 @@ function inUpper(context: CapitalizationContext): CapitalizationStateValue {
 		context.sentenceEnded = true;
 		return CapitalizationState.UPPER;
 	}
-	if (word.type === TokenType.OPAQUE && word.str.indexOf(":") === -1) {
+	if (word.type === "opaque" && word.str.indexOf(":") === -1) {
 		// A bare leading opaque placeholder may precede either a continuation word
 		// ("\uFFFC on hyvä.") or a capitalized sentence start ("\uFFFC Kissa istuu.").
 		return CapitalizationState.DONT_CARE;
@@ -314,7 +312,7 @@ function inLower(context: CapitalizationContext): CapitalizationStateValue {
 	}
 	const c0 = word.str.charCodeAt(0);
 	if (
-		word.type === TokenType.WORD &&
+		word.type === "word" &&
 		word.isValidWord &&
 		word.firstLetterLcase &&
 		isUpperCode(c0) &&
@@ -327,9 +325,9 @@ function inLower(context: CapitalizationContext): CapitalizationStateValue {
 	) {
 		const suggestion = String.fromCharCode(lowerCode(c0)) + word.str.slice(1);
 		context.appendError({
-			errorCode: GrammarErrorCode.WRITE_FIRST_LOWERCASE,
-			startPos: word.pos,
-			errorLen: word.tokenlen,
+			code: "write_first_lowercase",
+			start: word.pos,
+			length: word.tokenlen,
 			suggestions: [suggestion],
 		});
 	}
@@ -393,7 +391,7 @@ function inDontCare(context: CapitalizationContext): CapitalizationStateValue {
 		context.sentenceEnded = true;
 		return CapitalizationState.UPPER;
 	}
-	if (word.type === TokenType.OPAQUE && word.str.indexOf(":") === -1) {
+	if (word.type === "opaque" && word.str.indexOf(":") === -1) {
 		// A bare leading opaque placeholder in a list or tabbed item may precede
 		// a capitalized sentence start ("\uFFFC Kissa istuu.").
 		return CapitalizationState.DONT_CARE;

@@ -15,30 +15,15 @@ import { SpellResult, type Speller } from "../spellchecker/types.ts";
 import {
 	nextTokenParts,
 	type TokenizerOptions,
-	TokenType,
-	type TokenTypeValue,
+	type TokenType,
 } from "../tokenizer/tokenizer.ts";
 import { isPossibleListItem } from "../utils/case.ts";
 
-export const SentenceType = {
-	NONE: 0,
-	NO_START: 1,
-	PROBABLE: 2,
-	POSSIBLE: 3,
-} as const;
-
-export type SentenceTypeValue = (typeof SentenceType)[keyof typeof SentenceType];
-
-export const SENTENCE_TYPE_NAMES: readonly string[] = [
-	"NONE",
-	"NO_START",
-	"PROBABLE",
-	"POSSIBLE",
-];
+export type SentenceType = "none" | "no_start" | "probable" | "possible";
 
 export interface Sentence {
 	readonly text: string;
-	readonly nextStartType: SentenceTypeValue;
+	readonly nextStartType: SentenceType;
 	readonly start: number;
 	readonly length: number;
 }
@@ -88,7 +73,7 @@ export function nextSentence(
 	text: string,
 	start: number,
 	options?: SentenceOptions,
-): { nextStartType: SentenceTypeValue; length: number } {
+): { nextStartType: SentenceType; length: number } {
 	const textlen = text.length - start;
 	const tokOptions: TokenizerOptions = options
 		? {
@@ -99,35 +84,35 @@ export function nextSentence(
 				opaqueCodePoint: options.opaqueCodePoint,
 			}
 		: NO_IGNORE_DOT_OPTIONS;
-	const tokOut: { type: TokenTypeValue; length: number } = {
-		type: TokenType.WORD,
+	const tokOut: { type: TokenType; length: number } = {
+		type: "word",
 		length: 0,
 	};
 	let slen = 0;
 	let previousTokenStart = 0;
-	let previousTokenType: TokenTypeValue = TokenType.NONE;
+	let previousTokenType: TokenType = "none";
 	let endFound = false;
 	let inQuotation = false;
 	let endDotword = false;
 	let possibleEndPunctuation = false;
 
-	while (tokOut.type !== TokenType.NONE && textlen > slen) {
+	while (tokOut.type !== "none" && textlen > slen) {
 		nextTokenParts(text, start + slen, tokOptions, tokOut);
 		const token = tokOut.type;
 		const tokenlen = tokOut.length;
 
 		if (endFound && !inQuotation) {
-			if (token !== TokenType.WHITESPACE) {
+			if (token !== "whitespace") {
 				if (
 					endDotword ||
 					possibleEndPunctuation ||
-					(previousTokenType !== TokenType.WHITESPACE && token === TokenType.WORD)
+					(previousTokenType !== "whitespace" && token === "word")
 				) {
-					return { nextStartType: SentenceType.POSSIBLE, length: slen };
+					return { nextStartType: "possible", length: slen };
 				}
-				return { nextStartType: SentenceType.PROBABLE, length: slen };
+				return { nextStartType: "probable", length: slen };
 			}
-		} else if (token === TokenType.PUNCTUATION) {
+		} else if (token === "punctuation") {
 			const punct = text.charCodeAt(start + slen);
 			if (punct === 0x21 /* '!' */ || punct === 0x3f /* '?' */) {
 				endFound = true;
@@ -142,7 +127,7 @@ export function nextSentence(
 				endFound = true;
 				if (
 					slen !== 0 &&
-					previousTokenType === TokenType.WORD &&
+					previousTokenType === "word" &&
 					(dotPartOfWord(
 						speller,
 						text.slice(start + previousTokenStart, start + slen + 1),
@@ -177,7 +162,7 @@ export function nextSentence(
 		slen += tokenlen;
 	}
 
-	return { nextStartType: SentenceType.NONE, length: textlen };
+	return { nextStartType: "none", length: textlen };
 }
 
 export function splitSentences(
@@ -196,7 +181,7 @@ export function splitSentences(
 			start: pos,
 			length: s.length,
 		});
-		if (s.nextStartType === SentenceType.NONE) {
+		if (s.nextStartType === "none") {
 			break;
 		}
 		pos += s.length;

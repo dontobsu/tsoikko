@@ -10,15 +10,13 @@ import type { FinnishVfstAnalyzer } from "../morphology/finnish-vfst-analyzer.ts
 import {
 	nextSentence,
 	type SentenceOptions,
-	SentenceType,
-	type SentenceTypeValue,
+	type SentenceType,
 } from "../sentence/sentence.ts";
 import type { Speller } from "../spellchecker/types.ts";
 import {
 	nextTokenParts,
 	type TokenizerOptions,
-	TokenType,
-	type TokenTypeValue,
+	type TokenType,
 } from "../tokenizer/tokenizer.ts";
 import type { CacheStore } from "../utils/cache.ts";
 import { CaseType, voikkoSetCase } from "../utils/case.ts";
@@ -106,12 +104,12 @@ function unpackTokenFlags(token: GrammarToken, flags: number): void {
 export function analyseToken(
 	analyzer: FinnishVfstAnalyzer,
 	token: GrammarToken,
-	tokenCache?: CacheStore<number> | null,
+	tokenCache?: CacheStore<unknown> | null,
 ): void {
 	let lowerKey: string | null = null;
-	if (token.type === TokenType.WORD && tokenCache != null) {
+	if (token.type === "word" && tokenCache != null) {
 		const cached = tokenCache.get(token.str);
-		if (cached !== undefined) {
+		if (typeof cached === "number") {
 			unpackTokenFlags(token, cached);
 			return;
 		}
@@ -126,7 +124,7 @@ export function analyseToken(
 			if (lower !== token.str) {
 				lowerKey = lower;
 				const lowerCached = tokenCache.get(lower);
-				if (lowerCached !== undefined) {
+				if (typeof lowerCached === "number") {
 					tokenCache.set(token.str, lowerCached);
 					unpackTokenFlags(token, lowerCached);
 					return;
@@ -148,7 +146,7 @@ export function analyseToken(
 	token.requireFollowingVerb = FollowingVerbType.NONE;
 	token.verbFollowerType = FollowingVerbType.NONE;
 
-	if (token.type === TokenType.OPAQUE) {
+	if (token.type === "opaque") {
 		token.isValidWord = true;
 		token.firstLetterLcase = false;
 		token.isConjunction = false;
@@ -163,7 +161,7 @@ export function analyseToken(
 		return;
 	}
 
-	if (token.type !== TokenType.WORD) {
+	if (token.type !== "word") {
 		token.firstLetterLcase = false;
 		token.isConjunction = false;
 		token.isVerbNegative = false;
@@ -303,16 +301,16 @@ export function analyseSentence(
 	analyzer: FinnishVfstAnalyzer,
 	sentenceText: string,
 	sentencePos: number,
-	sentenceType: SentenceTypeValue,
+	sentenceType: SentenceType,
 	tokenizerOptions: TokenizerOptions,
-	tokenCache?: CacheStore<number> | null,
+	tokenCache?: CacheStore<unknown> | null,
 ): GrammarSentence | null {
 	const tokens: GrammarToken[] = [];
 	const textlen = sentenceText.length;
 	let pos = 0;
 	let nextWordIsPossibleSentenceStart = false;
-	const tokOut: { type: TokenTypeValue; length: number } = {
-		type: TokenType.NONE,
+	const tokOut: { type: TokenType; length: number } = {
+		type: "none",
 		length: 0,
 	};
 
@@ -320,7 +318,7 @@ export function analyseSentence(
 		nextTokenParts(sentenceText, pos, tokenizerOptions, tokOut);
 		const tt = tokOut.type;
 		const tokenlen = tokOut.length;
-		if (tt === TokenType.NONE) {
+		if (tt === "none") {
 			return { type: sentenceType, pos: sentencePos, tokens };
 		}
 
@@ -347,10 +345,10 @@ export function analyseSentence(
 		analyseToken(analyzer, token, tokenCache);
 
 		if (nextWordIsPossibleSentenceStart) {
-			if (tt === TokenType.WORD) {
+			if (tt === "word") {
 				token.possibleSentenceStart = true;
 				nextWordIsPossibleSentenceStart = false;
-			} else if (tt === TokenType.OPAQUE) {
+			} else if (tt === "opaque") {
 				token.possibleSentenceStart = true;
 				// Only colon-inflected opaque tokens (e.g. "\uFFFC:n") act as a nominal
 				// word consuming the sentence-start slot; bare placeholders ("\uFFFC")
@@ -360,7 +358,7 @@ export function analyseSentence(
 				}
 			}
 		} else if (
-			tt === TokenType.PUNCTUATION &&
+			tt === "punctuation" &&
 			((tokenlen === 1 && isPossibleSentenceSeparatorCode(tstr.charCodeAt(0))) ||
 				tokenlen === 3)
 		) {
@@ -384,7 +382,7 @@ export function analyseParagraph(
 	analyzer: FinnishVfstAnalyzer,
 	text: string,
 	sentenceOptions?: SentenceOptions,
-	tokenCache?: CacheStore<number> | null,
+	tokenCache?: CacheStore<unknown> | null,
 ): GrammarParagraph | null {
 	const textlen = text.length;
 	if (textlen === 0) {
@@ -401,7 +399,7 @@ export function analyseParagraph(
 
 	const sentences: GrammarSentence[] = [];
 	let pos = 0;
-	let st: SentenceTypeValue = SentenceType.NONE;
+	let st: SentenceType = "none";
 
 	do {
 		let pos2 = pos;
@@ -411,7 +409,7 @@ export function analyseParagraph(
 			st = res.nextStartType;
 			pos2 += res.length;
 			sentencelen += res.length;
-		} while (st === SentenceType.POSSIBLE && pos2 < textlen);
+		} while (st === "possible" && pos2 < textlen);
 
 		const s = analyseSentence(
 			analyzer,
@@ -427,8 +425,8 @@ export function analyseParagraph(
 		sentences.push(s);
 		pos += sentencelen;
 	} while (
-		st !== SentenceType.NONE &&
-		st !== SentenceType.NO_START &&
+		st !== "none" &&
+		st !== "no_start" &&
 		pos < textlen &&
 		sentences.length < MAX_SENTENCES_IN_PARAGRAPH
 	);

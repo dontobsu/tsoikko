@@ -6,126 +6,118 @@
  * Original Code Copyright (C) 2008 - 2012 Harri Pitkänen <hatapitk@iki.fi>.
  */
 
-export const GrammarErrorCode = {
-	INVALID_SPELLING: 1,
-	EXTRA_WHITESPACE: 2,
-	SPACE_BEFORE_PUNCTUATION: 3,
-	EXTRA_COMMA: 4,
-	INVALID_SENTENCE_STARTER: 5,
-	WRITE_FIRST_LOWERCASE: 6,
-	WRITE_FIRST_UPPERCASE: 7,
-	REPEATING_WORD: 8,
-	TERMINATING_PUNCTUATION_MISSING: 9,
-	INVALID_PUNCTUATION_AT_END_OF_QUOTATION: 10,
-	FOREIGN_QUOTATION_MARK: 11,
-	MISPLACED_CLOSING_PARENTHESIS: 12,
-	NEGATIVE_VERB_MISMATCH: 13,
-	A_INFINITIVE_REQUIRED: 14,
-	MA_INFINITIVE_REQUIRED: 15,
-	MISPLACED_SIDESANA: 16,
-	MISSING_MAIN_VERB: 17,
-	EXTRA_MAIN_VERB: 18,
-} as const;
-
-export type GrammarErrorCodeValue =
-	(typeof GrammarErrorCode)[keyof typeof GrammarErrorCode];
+export type GrammarErrorCode =
+	| "invalid_spelling"
+	| "extra_whitespace"
+	| "space_before_punctuation"
+	| "extra_comma"
+	| "invalid_sentence_starter"
+	| "write_first_lowercase"
+	| "write_first_uppercase"
+	| "repeating_word"
+	| "terminating_punctuation_missing"
+	| "invalid_punctuation_at_end_of_quotation"
+	| "foreign_quotation_mark"
+	| "misplaced_closing_parenthesis"
+	| "negative_verb_mismatch"
+	| "a_infinitive_required"
+	| "ma_infinitive_required"
+	| "misplaced_sidesana"
+	| "missing_main_verb"
+	| "extra_main_verb";
 
 export interface RawGrammarError {
-	readonly errorCode: GrammarErrorCodeValue;
-	readonly startPos: number;
-	readonly errorLen: number;
+	readonly code: GrammarErrorCode;
+	readonly start: number;
+	readonly length: number;
 	readonly suggestions: readonly string[];
 }
 
 export interface GrammarError extends RawGrammarError {
-	readonly shortDescription: string;
+	readonly description: string;
 }
 
-export function getGrammarErrorShortDescription(
-	errorCode: number,
+export function getGrammarErrorDescription(
+	code: GrammarErrorCode,
 	language: string = "fi",
 ): string {
 	if (language.startsWith("fi")) {
-		switch (errorCode) {
-			case GrammarErrorCode.INVALID_SPELLING:
+		switch (code) {
+			case "invalid_spelling":
 				return "Virheellinen kirjoitusasu";
-			case GrammarErrorCode.EXTRA_WHITESPACE:
+			case "extra_whitespace":
 				return "Poista ylimääräinen väli.";
-			case GrammarErrorCode.SPACE_BEFORE_PUNCTUATION:
+			case "space_before_punctuation":
 				return "Ylimääräinen väli välimerkin edessä";
-			case GrammarErrorCode.EXTRA_COMMA:
+			case "extra_comma":
 				return "Poista ylimääräinen pilkku.";
-			case GrammarErrorCode.INVALID_SENTENCE_STARTER:
+			case "invalid_sentence_starter":
 				return "Virheellinen virkkeen aloittava merkki";
-			case GrammarErrorCode.WRITE_FIRST_LOWERCASE:
+			case "write_first_lowercase":
 				return "Harkitse sanan kirjoittamista pienellä alkukirjaimella.";
-			case GrammarErrorCode.WRITE_FIRST_UPPERCASE:
+			case "write_first_uppercase":
 				return "Sana on kirjoitettava isolla alkukirjaimella.";
-			case GrammarErrorCode.REPEATING_WORD:
+			case "repeating_word":
 				return "Sana on kirjoitettu kahteen kertaan.";
-			case GrammarErrorCode.TERMINATING_PUNCTUATION_MISSING:
+			case "terminating_punctuation_missing":
 				return "Välimerkki puuttuu virkkeen lopusta.";
-			case GrammarErrorCode.INVALID_PUNCTUATION_AT_END_OF_QUOTATION:
+			case "invalid_punctuation_at_end_of_quotation":
 				return "Virheelliset välimerkit lainauksen lopussa";
-			case GrammarErrorCode.FOREIGN_QUOTATION_MARK:
+			case "foreign_quotation_mark":
 				return "Suomenkieliseen tekstiin sopimaton lainausmerkki";
-			case GrammarErrorCode.MISPLACED_CLOSING_PARENTHESIS:
+			case "misplaced_closing_parenthesis":
 				return "Väärin sijoitettu sulkumerkki";
-			case GrammarErrorCode.NEGATIVE_VERB_MISMATCH:
+			case "negative_verb_mismatch":
 				return "Kieltoverbi ja pääverbi eivät sovi yhteen.";
-			case GrammarErrorCode.A_INFINITIVE_REQUIRED:
+			case "a_infinitive_required":
 				return "Jälkimmäisen verbin tulisi olla a/ä-päätteisessä infinitiivissä.";
-			case GrammarErrorCode.MA_INFINITIVE_REQUIRED:
+			case "ma_infinitive_required":
 				return "Jälkimmäisen verbin tulisi olla maan/mään-päätteisessä infinitiivissä.";
-			case GrammarErrorCode.MISPLACED_SIDESANA:
+			case "misplaced_sidesana":
 				return "Sidesana (ja, tai, mutta, ...) ei voi olla virkkeen viimeinen sana.";
-			case GrammarErrorCode.MISSING_MAIN_VERB:
+			case "missing_main_verb":
 				return "Tarkista, puuttuuko virkkeestä pääverbi tai -verbejä.";
-			case GrammarErrorCode.EXTRA_MAIN_VERB:
+			case "extra_main_verb":
 				return "Virkkeestä saattaa puuttua pilkku, tai siinä voi olla ylimääräinen verbi.";
-			default:
-				return "Tuntematon virhe";
 		}
 	}
 
-	switch (errorCode) {
-		case GrammarErrorCode.INVALID_SPELLING:
+	switch (code) {
+		case "invalid_spelling":
 			return "Incorrect spelling of word(s)";
-		case GrammarErrorCode.EXTRA_WHITESPACE:
+		case "extra_whitespace":
 			return "Remove extra space.";
-		case GrammarErrorCode.SPACE_BEFORE_PUNCTUATION:
+		case "space_before_punctuation":
 			return "Remove space before punctuation.";
-		case GrammarErrorCode.EXTRA_COMMA:
+		case "extra_comma":
 			return "Remove extra comma.";
-		case GrammarErrorCode.INVALID_SENTENCE_STARTER:
+		case "invalid_sentence_starter":
 			return "Invalid character at the start of a sentence";
-		case GrammarErrorCode.WRITE_FIRST_LOWERCASE:
+		case "write_first_lowercase":
 			return "Consider changing first letter to lower case.";
-		case GrammarErrorCode.WRITE_FIRST_UPPERCASE:
+		case "write_first_uppercase":
 			return "Change first letter to upper case.";
-		case GrammarErrorCode.REPEATING_WORD:
+		case "repeating_word":
 			return "Remove duplicate word.";
-		case GrammarErrorCode.TERMINATING_PUNCTUATION_MISSING:
+		case "terminating_punctuation_missing":
 			return "Terminating punctuation is missing.";
-		case GrammarErrorCode.INVALID_PUNCTUATION_AT_END_OF_QUOTATION:
+		case "invalid_punctuation_at_end_of_quotation":
 			return "Invalid punctuation at the end of quotation";
-		case GrammarErrorCode.FOREIGN_QUOTATION_MARK:
+		case "foreign_quotation_mark":
 			return "Foreign quotation mark";
-		case GrammarErrorCode.MISPLACED_CLOSING_PARENTHESIS:
+		case "misplaced_closing_parenthesis":
 			return "Misplaced closing parenthesis";
-		case GrammarErrorCode.NEGATIVE_VERB_MISMATCH:
+		case "negative_verb_mismatch":
 			return "Mismatched negative and verb";
-		case GrammarErrorCode.A_INFINITIVE_REQUIRED:
+		case "a_infinitive_required":
 			return "You should use infinitive ending with a/ä as the second verb.";
-		case GrammarErrorCode.MA_INFINITIVE_REQUIRED:
+		case "ma_infinitive_required":
 			return "You should use infinitive ending with maan/mään as the second verb.";
-		case GrammarErrorCode.MISPLACED_SIDESANA:
+		case "misplaced_sidesana":
 			return "Sentence should not end with a conjunction.";
-		case GrammarErrorCode.MISSING_MAIN_VERB:
+		case "missing_main_verb":
 			return "Sentence should contain one or more main verbs.";
-		case GrammarErrorCode.EXTRA_MAIN_VERB:
+		case "extra_main_verb":
 			return "Check if sentence contains unnecessary verbs or if a comma is missing.";
-		default:
-			return "Unknown error";
 	}
 }

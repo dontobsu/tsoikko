@@ -310,23 +310,6 @@ function codesToString(buf: Uint16Array, len: number): string {
 	return out;
 }
 
-function parseBasicAttribute(
-	analysis: Analysis,
-	fstOutput: string,
-	i: number,
-	j: number,
-	key: AnalysisKey,
-	theMap: Map<string, string>,
-): void {
-	if (analysis[key] !== undefined) {
-		return;
-	}
-	const muoto = theMap.get(fstOutput.slice(j + 2, i));
-	if (muoto !== undefined) {
-		addAnalysisAttribute(analysis, key, muoto);
-	}
-}
-
 export function isValidAnalysis(fstOutput: string): boolean {
 	const len = fstOutput.length;
 	let beforeLastChar = 0;
@@ -442,36 +425,6 @@ export function isValidAnalysis(fstOutput: string): boolean {
 	}
 
 	return !requiredHyphenMissing && (!startsWithProperNoun || !endsWithNonIcaNoun);
-}
-
-function addInfoFlag(analysis: Analysis, outputPos: number, fstOutput: string): void {
-	const className = analysis.CLASS;
-	if (fstOutput.startsWith("vj", outputPos)) {
-		if (fstOutput.charCodeAt(0) !== 0x2d /* '-' */) {
-			addAnalysisAttribute(analysis, "MALAGA_VAPAA_JALKIOSA", "true");
-		}
-	} else if (fstOutput.startsWith("ca", outputPos)) {
-		if (
-			fstOutput.indexOf("[Bc]", outputPos) === -1 &&
-			fstOutput.indexOf("[Ll]", outputPos) === -1 &&
-			(className === undefined || className.startsWith("nimisana"))
-		) {
-			addAnalysisAttribute(analysis, "POSSIBLE_GEOGRAPHICAL_NAME", "true");
-		}
-	} else {
-		const mood = analysis.MOOD;
-		if (
-			(mood === undefined ||
-				(mood !== "E-infinitive" && mood !== "MINEN-infinitive" && mood !== "MA-infinitive")) &&
-			(className === undefined || className === "teonsana")
-		) {
-			if (fstOutput.startsWith("ra", outputPos)) {
-				addAnalysisAttribute(analysis, "REQUIRE_FOLLOWING_VERB", "A-infinitive");
-			} else if (fstOutput.startsWith("rm", outputPos)) {
-				addAnalysisAttribute(analysis, "REQUIRE_FOLLOWING_VERB", "MA-infinitive");
-			}
-		}
-	}
 }
 
 function parseNumeralBaseform(fstOutput: string, startIndex: number): string | null {
@@ -877,6 +830,22 @@ function parseBasicAttributes(analysis: Analysis, fstOutput: string): void {
 	let bcPassed = false;
 	let classSet = false;
 
+	let wclass: string | undefined;
+	let numberVal: string | undefined;
+	let person: string | undefined;
+	let sijamuoto: string | undefined;
+	let mood: string | undefined;
+	let tense: string | undefined;
+	let kysymysliite: string | undefined;
+	let focus: string | undefined;
+	let possessive: string | undefined;
+	let comparison: string | undefined;
+	let negative: string | undefined;
+	let participle: string | undefined;
+	let malagaVapaaJalkiosa: string | undefined;
+	let possibleGeographicalName: string | undefined;
+	let requireFollowingVerb: string | undefined;
+
 	for (let i = fstLen - 1; i >= 2; i--) {
 		if (fstOutput.charCodeAt(i) === 0x5d /* ']' */) {
 			let j = i;
@@ -887,79 +856,122 @@ function parseBasicAttributes(analysis: Analysis, fstOutput: string): void {
 					if (tagType === 0x4c /* 'L' */) {
 						if (!classSet || fstOutput.charCodeAt(j + 2) === 0x5d /* ']' */) {
 							if (fstOutput.startsWith("nl", j + 2)) {
-								const comp = analysis.COMPARISON;
-								if (
-									convertNimiLaatusanaToLaatusana ||
-									comp === "comparative" ||
-									comp === "superlative" ||
-									fstOutput.startsWith("[Lu]")
-								) {
-									addAnalysisAttribute(analysis, "CLASS", "laatusana");
-								} else {
-									addAnalysisAttribute(analysis, "CLASS", "nimisana_laatusana");
+								if (wclass === undefined) {
+									if (
+										convertNimiLaatusanaToLaatusana ||
+										comparison === "comparative" ||
+										comparison === "superlative" ||
+										fstOutput.startsWith("[Lu]")
+									) {
+										wclass = "laatusana";
+									} else {
+										wclass = "nimisana_laatusana";
+									}
 								}
-							} else {
-								parseBasicAttribute(analysis, fstOutput, i, j, "CLASS", CLASS_MAP);
+							} else if (wclass === undefined) {
+								wclass = CLASS_MAP.get(fstOutput.slice(j + 2, i));
 							}
 							classSet = true;
 						}
 					} else if (tagType === 0x4e /* 'N' */) {
-						const wclass = analysis.CLASS;
-						if (wclass === undefined || (wclass !== "etuliite" && wclass !== "seikkasana")) {
-							parseBasicAttribute(analysis, fstOutput, i, j, "NUMBER", NUMBER_MAP);
+						if (
+							numberVal === undefined &&
+							(wclass === undefined || (wclass !== "etuliite" && wclass !== "seikkasana"))
+						) {
+							numberVal = NUMBER_MAP.get(fstOutput.slice(j + 2, i));
 						}
 					} else if (tagType === 0x50 /* 'P' */) {
-						parseBasicAttribute(analysis, fstOutput, i, j, "PERSON", PERSON_MAP);
+						if (person === undefined) {
+							person = PERSON_MAP.get(fstOutput.slice(j + 2, i));
+						}
 					} else if (tagType === 0x53 /* 'S' */) {
-						const wclass = analysis.CLASS;
 						if (wclass === undefined || (wclass !== "etuliite" && wclass !== "seikkasana")) {
-							parseBasicAttribute(analysis, fstOutput, i, j, "SIJAMUOTO", SIJAMUOTO_MAP);
+							if (sijamuoto === undefined) {
+								sijamuoto = SIJAMUOTO_MAP.get(fstOutput.slice(j + 2, i));
+							}
 							if (j + 5 < fstLen && fstOutput.startsWith("sti", j + 2)) {
 								convertNimiLaatusanaToLaatusana = true;
 							}
 						}
 					} else if (tagType === 0x54 /* 'T' */) {
-						if (analysis.CLASS === undefined) {
-							parseBasicAttribute(analysis, fstOutput, i, j, "MOOD", MOOD_MAP);
+						if (wclass === undefined && mood === undefined) {
+							mood = MOOD_MAP.get(fstOutput.slice(j + 2, i));
 						}
 					} else if (tagType === 0x41 /* 'A' */) {
-						parseBasicAttribute(analysis, fstOutput, i, j, "TENSE", TENSE_MAP);
+						if (tense === undefined) {
+							tense = TENSE_MAP.get(fstOutput.slice(j + 2, i));
+						}
 					} else if (tagType === 0x46 /* 'F' */) {
 						if (fstOutput.startsWith("ko", j + 2)) {
-							addAnalysisAttribute(analysis, "KYSYMYSLIITE", "true");
-						} else {
-							parseBasicAttribute(analysis, fstOutput, i, j, "FOCUS", FOCUS_MAP);
+							if (kysymysliite === undefined) {
+								kysymysliite = "true";
+							}
+						} else if (focus === undefined) {
+							focus = FOCUS_MAP.get(fstOutput.slice(j + 2, i));
 						}
 					} else if (tagType === 0x4f /* 'O' */) {
-						parseBasicAttribute(analysis, fstOutput, i, j, "POSSESSIVE", POSSESSIVE_MAP);
+						if (possessive === undefined) {
+							possessive = POSSESSIVE_MAP.get(fstOutput.slice(j + 2, i));
+						}
 					} else if (tagType === 0x43 /* 'C' */) {
-						if (analysis.CLASS === undefined) {
-							parseBasicAttribute(analysis, fstOutput, i, j, "COMPARISON", COMPARISON_MAP);
+						if (wclass === undefined && comparison === undefined) {
+							comparison = COMPARISON_MAP.get(fstOutput.slice(j + 2, i));
 						}
 					} else if (tagType === 0x45 /* 'E' */) {
-						parseBasicAttribute(analysis, fstOutput, i, j, "NEGATIVE", NEGATIVE_MAP);
+						if (negative === undefined) {
+							negative = NEGATIVE_MAP.get(fstOutput.slice(j + 2, i));
+						}
 					} else if (tagType === 0x52 /* 'R' */) {
-						if (!bcPassed) {
-							const wclass = analysis.CLASS;
-							if (
-								wclass === undefined ||
+						if (
+							!bcPassed &&
+							participle === undefined &&
+							(wclass === undefined ||
 								wclass === "laatusana" ||
-								fstOutput.endsWith("[Ln]")
-							) {
-								parseBasicAttribute(analysis, fstOutput, i, j, "PARTICIPLE", PARTICIPLE_MAP);
-							}
+								fstOutput.endsWith("[Ln]"))
+						) {
+							participle = PARTICIPLE_MAP.get(fstOutput.slice(j + 2, i));
 						}
 					} else if (tagType === 0x49 /* 'I' */) {
-						addInfoFlag(analysis, j + 2, fstOutput);
+						const outputPos = j + 2;
+						if (fstOutput.startsWith("vj", outputPos)) {
+							if (
+								malagaVapaaJalkiosa === undefined &&
+								fstOutput.charCodeAt(0) !== 0x2d /* '-' */
+							) {
+								malagaVapaaJalkiosa = "true";
+							}
+						} else if (fstOutput.startsWith("ca", outputPos)) {
+							if (
+								possibleGeographicalName === undefined &&
+								fstOutput.indexOf("[Bc]", outputPos) === -1 &&
+								fstOutput.indexOf("[Ll]", outputPos) === -1 &&
+								(wclass === undefined || wclass.startsWith("nimisana"))
+							) {
+								possibleGeographicalName = "true";
+							}
+						} else if (
+							requireFollowingVerb === undefined &&
+							(mood === undefined ||
+								(mood !== "E-infinitive" &&
+									mood !== "MINEN-infinitive" &&
+									mood !== "MA-infinitive")) &&
+							(wclass === undefined || wclass === "teonsana")
+						) {
+							if (fstOutput.startsWith("ra", outputPos)) {
+								requireFollowingVerb = "A-infinitive";
+							} else if (fstOutput.startsWith("rm", outputPos)) {
+								requireFollowingVerb = "MA-infinitive";
+							}
+						}
 					} else if (tagType === 0x42 /* 'B' */) {
 						if (j >= 5 && fstOutput.charCodeAt(j + 2) === 0x63 /* 'c' */) {
 							if (
 								!classSet &&
-								analysis.CLASS === undefined &&
+								wclass === undefined &&
 								(fstOutput.charCodeAt(j - 1) === 0x2d /* '-' */ ||
 									fstOutput.startsWith("-[Bh]", j - 5))
 							) {
-								addAnalysisAttribute(analysis, "CLASS", "etuliite");
+								wclass = "etuliite";
 								classSet = true;
 							}
 							bcPassed = true;
@@ -969,10 +981,55 @@ function parseBasicAttributes(analysis: Analysis, fstOutput: string): void {
 				}
 			}
 			if (j < 3) {
-				return;
+				break;
 			}
 			i = j;
 		}
+	}
+
+	if (
+		negative !== undefined &&
+		((wclass !== undefined && wclass !== "teonsana") ||
+			mood === "MINEN-infinitive" ||
+			mood === "E-infinitive" ||
+			mood === "MA-infinitive")
+	) {
+		negative = undefined;
+	}
+	if (participle === "past_passive") {
+		wclass = "laatusana";
+	}
+	if (numberVal !== undefined && sijamuoto === "kerrontosti") {
+		numberVal = undefined;
+	}
+	if (comparison === undefined) {
+		if (wclass === "laatusana" || wclass === "nimisana_laatusana") {
+			comparison = "positive";
+		}
+	} else if (wclass === "nimisana") {
+		comparison = undefined;
+	}
+
+	if (wclass !== undefined) analysis.CLASS = wclass;
+	if (numberVal !== undefined) analysis.NUMBER = numberVal;
+	if (person !== undefined) analysis.PERSON = person;
+	if (sijamuoto !== undefined) analysis.SIJAMUOTO = sijamuoto;
+	if (mood !== undefined) analysis.MOOD = mood;
+	if (tense !== undefined) analysis.TENSE = tense;
+	if (kysymysliite !== undefined) analysis.KYSYMYSLIITE = kysymysliite;
+	if (focus !== undefined) analysis.FOCUS = focus;
+	if (possessive !== undefined) analysis.POSSESSIVE = possessive;
+	if (comparison !== undefined) analysis.COMPARISON = comparison;
+	if (negative !== undefined) analysis.NEGATIVE = negative;
+	if (participle !== undefined) analysis.PARTICIPLE = participle;
+	if (malagaVapaaJalkiosa !== undefined) {
+		analysis.MALAGA_VAPAA_JALKIOSA = malagaVapaaJalkiosa;
+	}
+	if (possibleGeographicalName !== undefined) {
+		analysis.POSSIBLE_GEOGRAPHICAL_NAME = possibleGeographicalName;
+	}
+	if (requireFollowingVerb !== undefined) {
+		analysis.REQUIRE_FOLLOWING_VERB = requireFollowingVerb;
 	}
 }
 
@@ -1087,8 +1144,10 @@ export class FinnishVfstAnalyzer {
 			return SpellResult.FAILED;
 		}
 
+		const transducer = this.transducer;
+		const configuration = this.configuration;
 		const wordLower = voikkoSetCase(CaseType.ALL_LOWER, word);
-		if (!this.transducer.prepare(this.configuration, wordLower)) {
+		if (!transducer.prepare(configuration, wordLower)) {
 			return SpellResult.FAILED;
 		}
 
@@ -1099,7 +1158,7 @@ export class FinnishVfstAnalyzer {
 
 		while (
 			++analysisCount < MAX_ANALYSIS_COUNT &&
-			(fstOutput = this.transducer.next(this.configuration, BUFFER_SIZE)) !== null
+			(fstOutput = transducer.next(configuration, BUFFER_SIZE)) !== null
 		) {
 			if (!isValidAnalysis(fstOutput)) {
 				continue;
@@ -1136,71 +1195,58 @@ export class FinnishVfstAnalyzer {
 	}
 
 	analyze(word: string, fullMorphology = true): Analysis[] {
-		const analysisList: Analysis[] = [];
+		return this.analyzeOrNull(word, fullMorphology) ?? [];
+	}
+
+	/**
+	 * Internal zero-allocation miss variant of `analyze()`: returns `null` when
+	 * the word has no valid analyses (common path during suggestion generation).
+	 */
+	analyzeOrNull(word: string, fullMorphology = true): Analysis[] | null {
 		const wlen = word.length;
 		if (wlen > LIBVOIKKO_MAX_WORD_CHARS) {
-			return analysisList;
+			return null;
+		}
+
+		const transducer = this.transducer;
+		const configuration = this.configuration;
+		const wordLower = voikkoSetCase(CaseType.ALL_LOWER, word);
+		if (!transducer.prepare(configuration, wordLower)) {
+			return null;
 		}
 
 		const buf = this.structureBuf;
-		const wordLower = voikkoSetCase(CaseType.ALL_LOWER, word);
-		if (this.transducer.prepare(this.configuration, wordLower)) {
-			let analysisCount = 0;
-			let fstOutput: string | null;
-			while (
-				++analysisCount < MAX_ANALYSIS_COUNT &&
-				(fstOutput = this.transducer.next(this.configuration, BUFFER_SIZE)) !== null
-			) {
-				if (!isValidAnalysis(fstOutput)) {
-					continue;
-				}
-				const analysis: Analysis = {};
-				const structLen = parseStructureInto(fstOutput, wlen, buf);
-				parseBasicAttributes(analysis, fstOutput);
-				fixStructureInPlace(buf, structLen, fstOutput);
-				const structure = codesToString(buf, structLen);
-				addAnalysisAttribute(analysis, "STRUCTURE", structure);
+		let analysisList: Analysis[] | null = null;
+		let analysisCount = 0;
+		let fstOutput: string | null;
+		while (
+			++analysisCount < MAX_ANALYSIS_COUNT &&
+			(fstOutput = transducer.next(configuration, BUFFER_SIZE)) !== null
+		) {
+			if (!isValidAnalysis(fstOutput)) {
+				continue;
+			}
+			const analysis: Analysis = {};
+			const structLen = parseStructureInto(fstOutput, wlen, buf);
+			parseBasicAttributes(analysis, fstOutput);
+			fixStructureInPlace(buf, structLen, fstOutput);
+			const structure = codesToString(buf, structLen);
+			addAnalysisAttribute(analysis, "STRUCTURE", structure);
 
-				let wclass = analysis.CLASS;
-				const sijamuoto = analysis.SIJAMUOTO;
-				const mood = analysis.MOOD;
-				const participle = analysis.PARTICIPLE;
-
-				if (
-					analysis.NEGATIVE !== undefined &&
-					((wclass !== undefined && wclass !== "teonsana") ||
-						mood === "MINEN-infinitive" ||
-						mood === "E-infinitive" ||
-						mood === "MA-infinitive")
-				) {
-					delete analysis.NEGATIVE;
-				}
-				if (participle === "past_passive") {
-					wclass = "laatusana";
-					analysis.CLASS = wclass;
-				}
-				if (analysis.NUMBER !== undefined && sijamuoto === "kerrontosti") {
-					delete analysis.NUMBER;
-				}
-				if (analysis.COMPARISON === undefined) {
-					if (wclass === "laatusana" || wclass === "nimisana_laatusana") {
-						addAnalysisAttribute(analysis, "COMPARISON", "positive");
-					}
-				} else if (wclass === "nimisana") {
-					delete analysis.COMPARISON;
-				}
-
+			if (analysisList === null) {
+				analysisList = [analysis];
+			} else {
 				analysisList.push(analysis);
-				duplicateOrgName(analysis, fstOutput, analysisList);
+			}
+			duplicateOrgName(analysis, fstOutput, analysisList);
 
-				if (fullMorphology) {
-					addAnalysisAttribute(analysis, "FSTOUTPUT", fstOutput);
-					const baseform = parseBaseform(fstOutput, structure);
-					if (baseform !== null) {
-						addAnalysisAttribute(analysis, "BASEFORM", baseform);
-					}
-					parseDebugAttributes(analysis, fstOutput);
+			if (fullMorphology) {
+				addAnalysisAttribute(analysis, "FSTOUTPUT", fstOutput);
+				const baseform = parseBaseform(fstOutput, structure);
+				if (baseform !== null) {
+					addAnalysisAttribute(analysis, "BASEFORM", baseform);
 				}
+				parseDebugAttributes(analysis, fstOutput);
 			}
 		}
 

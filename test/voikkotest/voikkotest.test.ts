@@ -14,15 +14,36 @@ import { fileURLToPath } from "node:url";
 import {
     type Analysis,
     type GrammarError,
-    SENTENCE_TYPE_NAMES,
-    SuggestionStrategyType,
-    TOKEN_TYPE_NAMES,
+    type GrammarErrorCode,
+    UnweightedTransducer,
     Voikko,
+    type VoikkoOptions,
 } from "../../packages/core/src/index.ts";
 import { loadTestDictionary } from "../helpers/dict.ts";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const SUITE_DIR = resolve(__dirname, "fi-x-vfst");
+
+const GRAMMAR_CODE_TO_UPSTREAM_ID: Record<GrammarErrorCode, number> = {
+    invalid_spelling: 1,
+    extra_whitespace: 2,
+    space_before_punctuation: 3,
+    extra_comma: 4,
+    invalid_sentence_starter: 5,
+    write_first_lowercase: 6,
+    write_first_uppercase: 7,
+    repeating_word: 8,
+    terminating_punctuation_missing: 9,
+    invalid_punctuation_at_end_of_quotation: 10,
+    foreign_quotation_mark: 11,
+    misplaced_closing_parenthesis: 12,
+    negative_verb_mismatch: 13,
+    a_infinitive_required: 14,
+    ma_infinitive_required: 15,
+    misplaced_sidesana: 16,
+    missing_main_verb: 17,
+    extra_main_verb: 18,
+};
 
 function stripWhitespaceAndComments(line: string): string {
     if (line.startsWith("#")) {
@@ -35,27 +56,10 @@ function stripWhitespaceAndComments(line: string): string {
     return line.trim();
 }
 
-function setDefaults(voikko: Voikko): void {
-    voikko.setIgnoreDot(false);
-    voikko.setIgnoreNumbers(false);
-    voikko.setIgnoreUppercase(false);
-    voikko.setIgnoreNonwords(true);
-    voikko.setAcceptFirstUppercase(true);
-    voikko.setAcceptAllUppercase(true);
-    voikko.setAcceptExtraHyphens(false);
-    voikko.setAcceptMissingHyphens(false);
-    voikko.setSuggestionStrategy(SuggestionStrategyType.TYPO);
-    voikko.setAcceptTitlesInGc(false);
-    voikko.setAcceptUnfinishedParagraphsInGc(false);
-    voikko.setAcceptBulletedListsInGc(false);
-    voikko.setNoUglyHyphenation(false);
-    voikko.setHyphenateUnknownWords(true);
-    voikko.setMinHyphenatedWordLength(2);
-}
-
-function applySectionOptions(voikko: Voikko, section: string): void {
+function parseSectionOptions(section: string): VoikkoOptions {
     const trimmed = section.trim();
-    if (trimmed.length === 0) return;
+    if (trimmed.length === 0) return {};
+    const opts: Record<string, unknown> = {};
     for (const expr of trimmed.split(/\s+/)) {
         if (expr.length === 0) continue;
         const m = /^voikko\.(\w+)\((.+)\)$/.exec(expr);
@@ -66,9 +70,9 @@ function applySectionOptions(voikko: Voikko, section: string): void {
         const argStr = m[2]!;
         if (method === "setSuggestionStrategy") {
             if (argStr === "SuggestionStrategy.OCR") {
-                voikko.setSuggestionStrategy(SuggestionStrategyType.OCR);
+                opts.suggestionStrategy = "ocr";
             } else if (argStr === "SuggestionStrategy.TYPO") {
-                voikko.setSuggestionStrategy(SuggestionStrategyType.TYPO);
+                opts.suggestionStrategy = "typo";
             } else {
                 throw new Error(`Unknown strategy: ${argStr}`);
             }
@@ -79,58 +83,58 @@ function applySectionOptions(voikko: Voikko, section: string): void {
         const numVal = boolVal === null ? Number(argStr) : null;
         switch (method) {
             case "setIgnoreDot":
-                voikko.setIgnoreDot(boolVal!);
+                opts.ignoreDot = boolVal!;
                 break;
             case "setIgnoreNumbers":
-                voikko.setIgnoreNumbers(boolVal!);
+                opts.ignoreNumbers = boolVal!;
                 break;
             case "setIgnoreUppercase":
-                voikko.setIgnoreUppercase(boolVal!);
+                opts.ignoreUppercase = boolVal!;
                 break;
             case "setAcceptFirstUppercase":
-                voikko.setAcceptFirstUppercase(boolVal!);
+                opts.acceptFirstUppercase = boolVal!;
                 break;
             case "setAcceptAllUppercase":
-                voikko.setAcceptAllUppercase(boolVal!);
+                opts.acceptAllUppercase = boolVal!;
                 break;
             case "setAcceptExtraHyphens":
-                voikko.setAcceptExtraHyphens(boolVal!);
+                opts.acceptExtraHyphens = boolVal!;
                 break;
             case "setAcceptMissingHyphens":
-                voikko.setAcceptMissingHyphens(boolVal!);
+                opts.acceptMissingHyphens = boolVal!;
                 break;
             case "setNoUglyHyphenation":
-                voikko.setNoUglyHyphenation(boolVal!);
+                opts.noUglyHyphenation = boolVal!;
                 break;
             case "setHyphenateUnknownWords":
-                voikko.setHyphenateUnknownWords(boolVal!);
+                opts.hyphenateUnknownWords = boolVal!;
                 break;
             case "setMinHyphenatedWordLength":
-                voikko.setMinHyphenatedWordLength(numVal!);
+                opts.minHyphenatedWordLength = numVal!;
                 break;
             case "setAcceptTitlesInGc":
-                voikko.setAcceptTitlesInGc(boolVal!);
+                opts.acceptTitlesInGc = boolVal!;
                 break;
             case "setAcceptUnfinishedParagraphsInGc":
-                voikko.setAcceptUnfinishedParagraphsInGc(boolVal!);
+                opts.acceptUnfinishedParagraphsInGc = boolVal!;
                 break;
             case "setAcceptBulletedListsInGc":
-                voikko.setAcceptBulletedListsInGc(boolVal!);
+                opts.acceptBulletedListsInGc = boolVal!;
                 break;
             default:
                 throw new Error(`Unhandled voikkotest option method: ${method}`);
         }
     }
+    return opts as VoikkoOptions;
 }
 
 export function runVoikkoTestSuites(
     label: string,
-    getVoikko: () => Voikko,
+    getVoikkoForSection: (section: string) => Voikko,
 ): void {
     describe(`voikkotest (${label})`, () => {
         it("passes all spell.txt cases", () => {
-            const voikko = getVoikko();
-            setDefaults(voikko);
+            let voikko = getVoikkoForSection("");
             const lines = readFileSync(resolve(SUITE_DIR, "spell.txt"), "utf8").split(/\r?\n/);
             let section = "";
             let testCount = 0;
@@ -141,8 +145,7 @@ export function runVoikkoTestSuites(
                 if (line.length === 0) continue;
                 if (line.startsWith("[") && line.endsWith("]")) {
                     section = line.slice(1, -1);
-                    setDefaults(voikko);
-                    applySectionOptions(voikko, section);
+                    voikko = getVoikkoForSection(section);
                     continue;
                 }
                 testCount++;
@@ -155,7 +158,6 @@ export function runVoikkoTestSuites(
                     );
                 }
             }
-            setDefaults(voikko);
             assert.equal(
                 failures.length,
                 0,
@@ -165,8 +167,7 @@ export function runVoikkoTestSuites(
         });
 
         it("passes all morpho.txt cases", () => {
-            const voikko = getVoikko();
-            setDefaults(voikko);
+            const voikko = getVoikkoForSection("");
             const lines = readFileSync(resolve(SUITE_DIR, "morpho.txt"), "utf8").split(/\r?\n/);
 
             type ExpectedSpec = Record<string, string | readonly [number, number]>;
@@ -272,8 +273,7 @@ export function runVoikkoTestSuites(
         });
 
         it("passes all suggest.txt cases", () => {
-            const voikko = getVoikko();
-            setDefaults(voikko);
+            let voikko = getVoikkoForSection("");
             const lines = readFileSync(resolve(SUITE_DIR, "suggest.txt"), "utf8").split(/\r?\n/);
             let section = "";
             let testCount = 0;
@@ -284,16 +284,14 @@ export function runVoikkoTestSuites(
                 if (line.length === 0) continue;
                 if (line.startsWith("[") && line.endsWith("]")) {
                     section = line.slice(1, -1);
+                    voikko = getVoikkoForSection(section);
                     continue;
                 }
                 const parts = line.split("\t");
                 if (parts.length < 2) continue;
                 testCount++;
-                setDefaults(voikko);
-                applySectionOptions(voikko, section);
                 let suggestions = voikko.suggest(parts[0]!);
                 const allSuggestions = suggestions.slice();
-                setDefaults(voikko);
 
                 for (const exp of parts.slice(1)) {
                     if (exp.startsWith("!")) {
@@ -325,8 +323,7 @@ export function runVoikkoTestSuites(
         });
 
         it("passes all hyphen.txt cases", () => {
-            const voikko = getVoikko();
-            setDefaults(voikko);
+            let voikko = getVoikkoForSection("");
             const lines = readFileSync(resolve(SUITE_DIR, "hyphen.txt"), "utf8").split(/\r?\n/);
             let section = "";
             let testCount = 0;
@@ -337,13 +334,12 @@ export function runVoikkoTestSuites(
                 if (line.length === 0) continue;
                 if (line.startsWith("[") && line.endsWith("]")) {
                     section = line.slice(1, -1);
+                    voikko = getVoikkoForSection(section);
                     continue;
                 }
                 const parts = line.split(/\s+/);
                 if (parts.length < 2) continue;
                 testCount++;
-                setDefaults(voikko);
-                applySectionOptions(voikko, section);
                 const actual = voikko.hyphenate(parts[0]!);
                 if (actual !== parts[1]) {
                     failures.push(
@@ -351,7 +347,6 @@ export function runVoikkoTestSuites(
                     );
                 }
             }
-            setDefaults(voikko);
 
             assert.equal(
                 failures.length,
@@ -362,8 +357,7 @@ export function runVoikkoTestSuites(
         });
 
         it("passes all tokenizer.txt cases", () => {
-            const voikko = getVoikko();
-            setDefaults(voikko);
+            const voikko = getVoikkoForSection("");
             const lines = readFileSync(resolve(SUITE_DIR, "tokenizer.txt"), "utf8").split(/\r?\n/);
             let inputString: string | null = null;
             let testCount = 0;
@@ -382,7 +376,7 @@ export function runVoikkoTestSuites(
                     "[" +
                     voikko
                         .tokens(inputString)
-                        .map((t) => `<${t.text},${TOKEN_TYPE_NAMES[t.type]}>`)
+                        .map((t) => `<${t.text},${t.type.toUpperCase()}>`)
                         .join(", ") +
                     "]";
                 if (actualTokens !== expectedTokens) {
@@ -402,8 +396,7 @@ export function runVoikkoTestSuites(
         });
 
         it("passes all sentence.txt cases", () => {
-            const voikko = getVoikko();
-            setDefaults(voikko);
+            const voikko = getVoikkoForSection("");
             const lines = readFileSync(resolve(SUITE_DIR, "sentence.txt"), "utf8").split(/\r?\n/);
             let inputString: string | null = null;
             let testCount = 0;
@@ -422,7 +415,7 @@ export function runVoikkoTestSuites(
                     "[" +
                     voikko
                         .sentences(inputString)
-                        .map((s) => `<${s.text},${SENTENCE_TYPE_NAMES[s.nextStartType]}>`)
+                        .map((s) => `<${s.text},${s.nextStartType.toUpperCase()}>`)
                         .join(", ") +
                     "]";
                 if (actual !== expected) {
@@ -442,12 +435,11 @@ export function runVoikkoTestSuites(
         });
 
         it("passes all grammar.txt cases", () => {
-            const voikko = getVoikko();
-            setDefaults(voikko);
+            let voikko = getVoikkoForSection("");
             const rawLines = readFileSync(resolve(SUITE_DIR, "grammar.txt"), "utf8").split(/\r?\n/);
 
             const formatError = (e: GrammarError): string =>
-                `[code=${e.errorCode}, level=0, stpos=${e.startPos}, len=${e.errorLen}, suggs={${e.suggestions.map((s) => `"${s}"`).join(",")}}]`;
+                `[code=${GRAMMAR_CODE_TO_UPSTREAM_ID[e.code]}, level=0, stpos=${e.start}, len=${e.length}, suggs={${e.suggestions.map((s) => `"${s}"`).join(",")}}]`;
 
             const lines: string[] = [];
             for (const raw of rawLines) {
@@ -466,6 +458,7 @@ export function runVoikkoTestSuites(
                 const line = lines[idx]!;
                 if (line.startsWith("{") && line.endsWith("}")) {
                     section = line.slice(1, -1);
+                    voikko = getVoikkoForSection(section);
                     idx++;
                     continue;
                 }
@@ -478,10 +471,7 @@ export function runVoikkoTestSuites(
                 }
 
                 testCount++;
-                setDefaults(voikko);
-                applySectionOptions(voikko, section);
-                const actual = voikko.grammarErrors(paragraph, "fi").map(formatError);
-                setDefaults(voikko);
+                const actual = voikko.grammarErrors(paragraph, { language: "fi" }).map(formatError);
 
                 if (
                     actual.length !== expected.length ||
@@ -504,12 +494,26 @@ export function runVoikkoTestSuites(
 }
 
 const dict = loadTestDictionary();
-let cachedVoikko: Voikko | null = null;
-runVoikkoTestSuites(dict.label, () => {
-    if (cachedVoikko === null) {
-        cachedVoikko = new Voikko(dict.morVfst, {
-            autocorrVfst: dict.autocorrVfst,
+let sharedTransducer: UnweightedTransducer | null = null;
+let sharedAutocorr: UnweightedTransducer | null = null;
+const instancesBySection = new Map<string, Voikko>();
+
+runVoikkoTestSuites(dict.label, (section: string) => {
+    const key = section.trim();
+    let inst = instancesBySection.get(key);
+    if (inst === undefined) {
+        if (sharedTransducer === null) {
+            sharedTransducer = new UnweightedTransducer(dict.morVfst);
+            sharedAutocorr =
+                dict.autocorrVfst !== null
+                    ? new UnweightedTransducer(dict.autocorrVfst)
+                    : null;
+        }
+        inst = new Voikko(sharedTransducer, {
+            autocorrVfst: sharedAutocorr,
+            ...parseSectionOptions(key),
         });
+        instancesBySection.set(key, inst);
     }
-    return cachedVoikko;
+    return inst;
 });

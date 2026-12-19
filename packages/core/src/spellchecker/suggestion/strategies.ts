@@ -27,15 +27,9 @@ import {
 } from "./generators.ts";
 import type { SuggestionStatus } from "./status.ts";
 
-export const SuggestionStrategyType = {
-	TYPO: 0,
-	OCR: 1,
-} as const;
+export type SuggestionStrategy = "typo" | "ocr";
 
-export type SuggestionStrategyTypeValue =
-	(typeof SuggestionStrategyType)[keyof typeof SuggestionStrategyType];
-
-export class SuggestionStrategy implements SuggestionGenerator {
+export class BaseSuggestionStrategy implements SuggestionGenerator {
 	protected readonly maxCost: number;
 	protected readonly primaryGenerators: SuggestionGenerator[] = [];
 	protected readonly generators: SuggestionGenerator[] = [];
@@ -115,32 +109,79 @@ const TYPING_REPLACEMENTS_5 =
 	"pio\u00e5hvvhhm" +
 	"mh";
 
-export class SuggestionStrategyTyping extends SuggestionStrategy {
+export class SuggestionStrategyTyping extends BaseSuggestionStrategy {
+	private readonly caseChange: SuggestionGeneratorCaseChange;
+	private readonly softHyphens: SuggestionGeneratorSoftHyphens;
+	private readonly vowelChange: SuggestionGeneratorVowelChange;
+	private readonly rep1: SuggestionGeneratorReplacement;
+	private readonly deletion: SuggestionGeneratorDeletion;
+	private readonly insertSpecial: SuggestionGeneratorInsertSpecial;
+	private readonly splitWord: SuggestionGeneratorSplitWord;
+	private readonly repTwo1: SuggestionGeneratorReplaceTwo;
+	private readonly rep2: SuggestionGeneratorReplacement;
+	private readonly ins1: SuggestionGeneratorInsertion;
+	private readonly swap: SuggestionGeneratorSwap;
+	private readonly rep3: SuggestionGeneratorReplacement;
+	private readonly ins2: SuggestionGeneratorInsertion;
+	private readonly rep4: SuggestionGeneratorReplacement;
+	private readonly repTwo2: SuggestionGeneratorReplaceTwo;
+	private readonly repTwo3: SuggestionGeneratorReplaceTwo;
+	private readonly repTwo4: SuggestionGeneratorReplaceTwo;
+	private readonly deleteTwo: SuggestionGeneratorDeleteTwo;
+	private readonly rep5: SuggestionGeneratorReplacement;
+
 	constructor(morAnalyzer: FinnishVfstAnalyzer, maxCost: number = 800) {
 		super(maxCost);
-		this.primaryGenerators.push(
-			new SuggestionGeneratorCaseChange(morAnalyzer),
-			new SuggestionGeneratorSoftHyphens(morAnalyzer),
+		this.caseChange = new SuggestionGeneratorCaseChange(morAnalyzer);
+		this.softHyphens = new SuggestionGeneratorSoftHyphens(morAnalyzer);
+		this.vowelChange = new SuggestionGeneratorVowelChange(morAnalyzer);
+		this.rep1 = new SuggestionGeneratorReplacement(TYPING_REPLACEMENTS_1, morAnalyzer);
+		this.deletion = new SuggestionGeneratorDeletion(morAnalyzer);
+		this.insertSpecial = new SuggestionGeneratorInsertSpecial(morAnalyzer);
+		this.splitWord = new SuggestionGeneratorSplitWord(morAnalyzer);
+		this.repTwo1 = new SuggestionGeneratorReplaceTwo(TYPING_REPLACEMENTS_1, morAnalyzer);
+		this.rep2 = new SuggestionGeneratorReplacement(TYPING_REPLACEMENTS_2, morAnalyzer);
+		this.ins1 = new SuggestionGeneratorInsertion("aitesn", morAnalyzer);
+		this.swap = new SuggestionGeneratorSwap(morAnalyzer);
+		this.rep3 = new SuggestionGeneratorReplacement(TYPING_REPLACEMENTS_3, morAnalyzer);
+		this.ins2 = new SuggestionGeneratorInsertion(
+			"ulko\u00e4mrvpyhjd\u00f6gfbcw:xzq\u00e5'.",
+			morAnalyzer,
 		);
-		this.generators.push(
-			new SuggestionGeneratorVowelChange(morAnalyzer),
-			new SuggestionGeneratorReplacement(TYPING_REPLACEMENTS_1, morAnalyzer),
-			new SuggestionGeneratorDeletion(morAnalyzer),
-			new SuggestionGeneratorInsertSpecial(morAnalyzer),
-			new SuggestionGeneratorSplitWord(morAnalyzer),
-			new SuggestionGeneratorReplaceTwo(TYPING_REPLACEMENTS_1, morAnalyzer),
-			new SuggestionGeneratorReplacement(TYPING_REPLACEMENTS_2, morAnalyzer),
-			new SuggestionGeneratorInsertion("aitesn", morAnalyzer),
-			new SuggestionGeneratorSwap(morAnalyzer),
-			new SuggestionGeneratorReplacement(TYPING_REPLACEMENTS_3, morAnalyzer),
-			new SuggestionGeneratorInsertion("ulko\u00e4mrvpyhjd\u00f6gfbcw:xzq\u00e5'.", morAnalyzer),
-			new SuggestionGeneratorReplacement(TYPING_REPLACEMENTS_4, morAnalyzer),
-			new SuggestionGeneratorReplaceTwo(TYPING_REPLACEMENTS_2, morAnalyzer),
-			new SuggestionGeneratorReplaceTwo(TYPING_REPLACEMENTS_3, morAnalyzer),
-			new SuggestionGeneratorReplaceTwo(TYPING_REPLACEMENTS_4, morAnalyzer),
-			new SuggestionGeneratorDeleteTwo(morAnalyzer),
-			new SuggestionGeneratorReplacement(TYPING_REPLACEMENTS_5, morAnalyzer),
-		);
+		this.rep4 = new SuggestionGeneratorReplacement(TYPING_REPLACEMENTS_4, morAnalyzer);
+		this.repTwo2 = new SuggestionGeneratorReplaceTwo(TYPING_REPLACEMENTS_2, morAnalyzer);
+		this.repTwo3 = new SuggestionGeneratorReplaceTwo(TYPING_REPLACEMENTS_3, morAnalyzer);
+		this.repTwo4 = new SuggestionGeneratorReplaceTwo(TYPING_REPLACEMENTS_4, morAnalyzer);
+		this.deleteTwo = new SuggestionGeneratorDeleteTwo(morAnalyzer);
+		this.rep5 = new SuggestionGeneratorReplacement(TYPING_REPLACEMENTS_5, morAnalyzer);
+	}
+
+	override generate(s: SuggestionStatus): void {
+		s.setMaxCost(this.maxCost);
+
+		if (!s.shouldAbort()) this.caseChange.generate(s);
+		if (!s.shouldAbort()) this.softHyphens.generate(s);
+		if (s.getSuggestionCount() > 0) {
+			return;
+		}
+
+		if (!s.shouldAbort()) this.vowelChange.generate(s);
+		if (!s.shouldAbort()) this.rep1.generate(s);
+		if (!s.shouldAbort()) this.deletion.generate(s);
+		if (!s.shouldAbort()) this.insertSpecial.generate(s);
+		if (!s.shouldAbort()) this.splitWord.generate(s);
+		if (!s.shouldAbort()) this.repTwo1.generate(s);
+		if (!s.shouldAbort()) this.rep2.generate(s);
+		if (!s.shouldAbort()) this.ins1.generate(s);
+		if (!s.shouldAbort()) this.swap.generate(s);
+		if (!s.shouldAbort()) this.rep3.generate(s);
+		if (!s.shouldAbort()) this.ins2.generate(s);
+		if (!s.shouldAbort()) this.rep4.generate(s);
+		if (!s.shouldAbort()) this.repTwo2.generate(s);
+		if (!s.shouldAbort()) this.repTwo3.generate(s);
+		if (!s.shouldAbort()) this.repTwo4.generate(s);
+		if (!s.shouldAbort()) this.deleteTwo.generate(s);
+		if (!s.shouldAbort()) this.rep5.generate(s);
 	}
 }
 
@@ -158,13 +199,31 @@ const OCR_REPLACEMENTS =
 	"_t_u_v_w_x" +
 	"_y_z_\u00e4_\u00f6";
 
-export class SuggestionStrategyOcr extends SuggestionStrategy {
+export class SuggestionStrategyOcr extends BaseSuggestionStrategy {
+	private readonly caseChange: SuggestionGeneratorCaseChange;
+	private readonly rep: SuggestionGeneratorReplacement;
+	private readonly multiRep: SuggestionGeneratorMultiReplacement;
+
 	constructor(morAnalyzer: FinnishVfstAnalyzer, maxCost: number = 2000) {
 		super(maxCost);
-		this.primaryGenerators.push(new SuggestionGeneratorCaseChange(morAnalyzer));
-		this.generators.push(
-			new SuggestionGeneratorReplacement(OCR_REPLACEMENTS, morAnalyzer),
-			new SuggestionGeneratorMultiReplacement(OCR_REPLACEMENTS, 2, morAnalyzer),
+		this.caseChange = new SuggestionGeneratorCaseChange(morAnalyzer);
+		this.rep = new SuggestionGeneratorReplacement(OCR_REPLACEMENTS, morAnalyzer);
+		this.multiRep = new SuggestionGeneratorMultiReplacement(
+			OCR_REPLACEMENTS,
+			2,
+			morAnalyzer,
 		);
+	}
+
+	override generate(s: SuggestionStatus): void {
+		s.setMaxCost(this.maxCost);
+
+		if (!s.shouldAbort()) this.caseChange.generate(s);
+		if (s.getSuggestionCount() > 0) {
+			return;
+		}
+
+		if (!s.shouldAbort()) this.rep.generate(s);
+		if (!s.shouldAbort()) this.multiRep.generate(s);
 	}
 }

@@ -101,13 +101,18 @@ export interface SpellWithPriorityResult {
 	readonly priority: number;
 }
 
+const FAILED_PRIORITY_RESULT: SpellWithPriorityResult = {
+	result: SpellResult.FAILED,
+	priority: 0,
+};
+
 export function spellWithPriority(
 	morAnalyzer: FinnishVfstAnalyzer,
 	word: string,
 ): SpellWithPriorityResult {
-	const analyses = morAnalyzer.analyze(word, false);
-	if (analyses.length === 0) {
-		return { result: SpellResult.FAILED, priority: 0 };
+	const analyses = morAnalyzer.analyzeOrNull(word, false);
+	if (analyses === null) {
+		return FAILED_PRIORITY_RESULT;
 	}
 
 	let bestResult: SpellResultValue = SpellResult.FAILED;

@@ -20,7 +20,6 @@ import {
 	type SpellResultValue,
 	type VoikkoRuntimeOptions,
 } from "../spellchecker/types.ts";
-import { TokenType } from "../tokenizer/tokenizer.ts";
 import type { CacheStore } from "../utils/cache.ts";
 import { checkCapitalization } from "./capitalization-check.ts";
 import {
@@ -34,10 +33,9 @@ import {
 	gcRepeatingWords,
 } from "./checks.ts";
 import {
-	getGrammarErrorShortDescription,
+	getGrammarErrorDescription,
 	type GrammarError,
-	GrammarErrorCode,
-	type GrammarErrorCodeValue,
+	type GrammarErrorCode,
 	type RawGrammarError,
 } from "./error.ts";
 import { analyseParagraph } from "./finnish-analysis.ts";
@@ -45,32 +43,34 @@ import { appendSortedGrammarError } from "./types.ts";
 import { VfstAutocorrectCheck } from "./vfst-autocorrect-check.ts";
 
 export interface GrammarCheckerCaches {
-	readonly grammarToken?: CacheStore<number> | null;
+	readonly grammarToken?: CacheStore<unknown> | null;
 	readonly dotWord?: CacheStore<boolean> | null;
 }
 
 export interface GrammarCheckOptions {
+	/** Language for localized error `description` (`"fi"` or `"en"`). Default: `"fi"`. */
+	readonly language?: string;
 	/**
 	 * Error codes to exclude from this check. Underlying rule passes whose
 	 * error codes are all disabled are skipped entirely.
 	 */
 	readonly disabledErrorCodes?:
-		| ReadonlySet<GrammarErrorCodeValue>
-		| readonly GrammarErrorCodeValue[];
+		| ReadonlySet<GrammarErrorCode>
+		| readonly GrammarErrorCode[];
 }
 
 function normalizeDisabledCodes(
 	disabled?:
-		| ReadonlySet<GrammarErrorCodeValue>
-		| readonly GrammarErrorCodeValue[],
-): ReadonlySet<GrammarErrorCodeValue> | null {
+		| ReadonlySet<GrammarErrorCode>
+		| readonly GrammarErrorCode[],
+): ReadonlySet<GrammarErrorCode> | null {
 	if (disabled === undefined) {
 		return null;
 	}
 	if (Array.isArray(disabled)) {
 		return disabled.length > 0 ? new Set(disabled) : null;
 	}
-	const set = disabled as ReadonlySet<GrammarErrorCodeValue>;
+	const set = disabled as ReadonlySet<GrammarErrorCode>;
 	return set.size > 0 ? set : null;
 }
 
@@ -96,7 +96,7 @@ export class FinnishGrammarChecker {
 	private readonly analyzer: FinnishVfstAnalyzer;
 	private readonly options: VoikkoRuntimeOptions;
 	private readonly autocorrectCheck: VfstAutocorrectCheck | null;
-	private readonly tokenCache: CacheStore<number> | null;
+	private readonly tokenCache: CacheStore<unknown> | null;
 	private readonly dotWordCache: CacheStore<boolean> | null;
 
 	constructor(
@@ -124,10 +124,6 @@ export class FinnishGrammarChecker {
 		this.tokenCache = caches?.grammarToken ?? null;
 	}
 
-	clearDotCache(): void {
-		this.dotWordCache?.clear();
-	}
-
 	clearCaches(): void {
 		this.tokenCache?.clear();
 		this.dotWordCache?.clear();
@@ -135,7 +131,7 @@ export class FinnishGrammarChecker {
 
 	checkParagraphRaw(
 		paragraph: string,
-		disabledCodes?: ReadonlySet<GrammarErrorCodeValue> | null,
+		disabledCodes?: ReadonlySet<GrammarErrorCode> | null,
 	): RawGrammarError[] {
 		if (paragraph.length === 0) {
 			return [];
@@ -144,7 +140,7 @@ export class FinnishGrammarChecker {
 		const disabled = disabledCodes ?? null;
 		const errors: RawGrammarError[] = [];
 		const appendError = (entry: RawGrammarError): void => {
-			if (disabled !== null && disabled.has(entry.errorCode)) {
+			if (disabled !== null && disabled.has(entry.code)) {
 				return;
 			}
 			appendSortedGrammarError(errors, entry);
@@ -168,7 +164,7 @@ export class FinnishGrammarChecker {
 			const sentence = para.sentences[0]!;
 			let hasWhitespace = false;
 			for (let i = 0; i < sentence.tokens.length; i++) {
-				if (sentence.tokens[i]!.type === TokenType.WHITESPACE) {
+				if (sentence.tokens[i]!.type === "whitespace") {
 					hasWhitespace = true;
 					break;
 				}
@@ -177,7 +173,7 @@ export class FinnishGrammarChecker {
 				if (
 					sentence.tokens.length > 2 ||
 					sentence.tokens.length === 0 ||
-					sentence.tokens[0]!.type !== TokenType.WORD
+					sentence.tokens[0]!.type !== "word"
 				) {
 					return errors;
 				}
@@ -186,40 +182,38 @@ export class FinnishGrammarChecker {
 
 		const runLocalPunct =
 			disabled === null ||
-			!disabled.has(GrammarErrorCode.EXTRA_WHITESPACE) ||
-			!disabled.has(GrammarErrorCode.SPACE_BEFORE_PUNCTUATION) ||
-			!disabled.has(GrammarErrorCode.EXTRA_COMMA) ||
-			!disabled.has(GrammarErrorCode.INVALID_SENTENCE_STARTER);
+			!disabled.has("extra_whitespace") ||
+			!disabled.has("space_before_punctuation") ||
+			!disabled.has("extra_comma") ||
+			!disabled.has("invalid_sentence_starter");
 		const runQuotes =
 			disabled === null ||
-			!disabled.has(GrammarErrorCode.INVALID_PUNCTUATION_AT_END_OF_QUOTATION) ||
-			!disabled.has(GrammarErrorCode.FOREIGN_QUOTATION_MARK);
+			!disabled.has("invalid_punctuation_at_end_of_quotation") ||
+			!disabled.has("foreign_quotation_mark");
 		const runRepeating =
-			disabled === null || !disabled.has(GrammarErrorCode.REPEATING_WORD);
+			disabled === null || !disabled.has("repeating_word");
 		const runMissingVerb =
 			disabled === null ||
-			!disabled.has(GrammarErrorCode.MISSING_MAIN_VERB) ||
-			!disabled.has(GrammarErrorCode.EXTRA_MAIN_VERB);
+			!disabled.has("missing_main_verb") ||
+			!disabled.has("extra_main_verb");
 		const runNegativeVerb =
-			disabled === null ||
-			!disabled.has(GrammarErrorCode.NEGATIVE_VERB_MISMATCH);
+			disabled === null || !disabled.has("negative_verb_mismatch");
 		const runCompoundVerb =
 			disabled === null ||
-			!disabled.has(GrammarErrorCode.A_INFINITIVE_REQUIRED) ||
-			!disabled.has(GrammarErrorCode.MA_INFINITIVE_REQUIRED);
+			!disabled.has("a_infinitive_required") ||
+			!disabled.has("ma_infinitive_required");
 		const runSidesana =
-			disabled === null || !disabled.has(GrammarErrorCode.MISPLACED_SIDESANA);
+			disabled === null || !disabled.has("misplaced_sidesana");
 		const runAutocorrect =
 			this.autocorrectCheck !== null &&
-			(disabled === null || !disabled.has(GrammarErrorCode.INVALID_SPELLING));
+			(disabled === null || !disabled.has("invalid_spelling"));
 		const runCapitalization =
 			disabled === null ||
-			!disabled.has(GrammarErrorCode.WRITE_FIRST_LOWERCASE) ||
-			!disabled.has(GrammarErrorCode.WRITE_FIRST_UPPERCASE) ||
-			!disabled.has(GrammarErrorCode.MISPLACED_CLOSING_PARENTHESIS);
+			!disabled.has("write_first_lowercase") ||
+			!disabled.has("write_first_uppercase") ||
+			!disabled.has("misplaced_closing_parenthesis");
 		const runEndPunct =
-			disabled === null ||
-			!disabled.has(GrammarErrorCode.TERMINATING_PUNCTUATION_MISSING);
+			disabled === null || !disabled.has("terminating_punctuation_missing");
 
 		for (let i = 0; i < para.sentences.length; i++) {
 			const sentence = para.sentences[i]!;
@@ -246,18 +240,17 @@ export class FinnishGrammarChecker {
 	}
 
 	/**
-	 * Checks one or more newline-separated paragraphs for Finnish grammar errors,
-	 * matching the multi-paragraph behavior of libvoikko's `Voikko.grammarErrors()`.
+	 * Checks one or more newline-separated paragraphs for Finnish grammar errors.
 	 */
 	grammarErrors(
 		text: string,
-		language: string = "fi",
 		options?: GrammarCheckOptions,
 	): GrammarError[] {
 		if (text.length === 0) {
 			return [];
 		}
 
+		const language = options?.language ?? "fi";
 		const disabled = normalizeDisabledCodes(options?.disabledErrorCodes);
 		const result: GrammarError[] = [];
 		let offset = 0;
@@ -272,14 +265,11 @@ export class FinnishGrammarChecker {
 				for (let i = 0; i < rawErrors.length; i++) {
 					const e = rawErrors[i]!;
 					result.push({
-						errorCode: e.errorCode,
-						startPos: offset + e.startPos,
-						errorLen: e.errorLen,
+						code: e.code,
+						start: offset + e.start,
+						length: e.length,
 						suggestions: e.suggestions,
-						shortDescription: getGrammarErrorShortDescription(
-							e.errorCode,
-							language,
-						),
+						description: getGrammarErrorDescription(e.code, language),
 					});
 				}
 			}

@@ -13,8 +13,6 @@ import {
 	UnweightedTransducer,
 	type UnweightedTransducerData,
 } from "../fst/unweighted-transducer.ts";
-import { TokenType } from "../tokenizer/tokenizer.ts";
-import { GrammarErrorCode } from "./error.ts";
 import type { AppendGrammarError, GrammarSentence } from "./types.ts";
 
 const BUFFER_SIZE = 20000;
@@ -122,10 +120,10 @@ export class VfstAutocorrectCheck {
 
 		for (let i = 0; i < tokenCount; i++) {
 			const token = tokens[i]!;
-			if (token.type === TokenType.WORD) {
+			if (token.type === "word") {
 				wordTokenIndices.push(i);
 			}
-			if (token.type === TokenType.WHITESPACE) {
+			if (token.type === "whitespace") {
 				if (curNormCp >= BUFFER_SIZE) {
 					return false; // sentence is unreasonably long
 				}
@@ -199,6 +197,8 @@ export class VfstAutocorrectCheck {
 
 		let needLowering = false;
 		const maxLen = this.maxInputLen;
+		const transducer = this.transducer;
+		const configuration = this.configuration;
 
 		for (let wi = 0; wi < wordTokenIndices.length; wi++) {
 			const tokIdx = wordTokenIndices[wi]!;
@@ -208,15 +208,15 @@ export class VfstAutocorrectCheck {
 				break;
 			}
 
-			this.transducer.prepareSlice(
-				this.configuration,
+			transducer.prepareSlice(
+				configuration,
 				normalized,
 				startUtf16,
 				maxLen,
 				true,
 			);
-			const match = this.transducer.nextPrefix(
-				this.configuration,
+			const match = transducer.nextPrefix(
+				configuration,
 				BUFFER_SIZE,
 				true,
 			);
@@ -247,9 +247,9 @@ export class VfstAutocorrectCheck {
 				}
 
 				appendError({
-					errorCode: GrammarErrorCode.INVALID_SPELLING,
-					startPos: sentence.pos + startOrig,
-					errorLen: endOrig - startOrig,
+					code: "invalid_spelling",
+					start: sentence.pos + startOrig,
+					length: endOrig - startOrig,
 					suggestions: [suggestion],
 				});
 			} else if (

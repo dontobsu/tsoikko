@@ -11,7 +11,6 @@ import { fileURLToPath } from "node:url";
 
 import {
     BoundedCache,
-    SuggestionStrategyType,
     Voikko,
 } from "../../packages/core/src/index.ts";
 import {
@@ -106,7 +105,6 @@ function main(): void {
     }
 
     // 1. spell() uncached (3 rounds over all 3,700+ words)
-    voikko.setSpellerCacheSize(-1);
     const spellRounds = 3;
     const tSpell0 = performance.now();
     let okCount = 0;
@@ -126,7 +124,7 @@ function main(): void {
         autocorrVfst: autocorrBytes,
         caches: {
             spell: new BoundedCache<boolean>(8192),
-            grammarToken: new BoundedCache<number>(8192),
+            grammarToken: new BoundedCache(8192),
             dotWord: new BoundedCache<boolean>(2048),
         },
     });
@@ -149,8 +147,7 @@ function main(): void {
         `spell_cached_doc: ${spellCachedMs.toFixed(1)} ms (${Math.round((docWords.length * 1000) / spellCachedMs).toLocaleString()} words/s, ${docWords.length} checks, ok=${docOk})`,
     );
 
-    // 3. suggest() over all suggest.txt words (TYPO strategy)
-    voikko.setSuggestionStrategy(SuggestionStrategyType.TYPO);
+    // 3. suggest() over all suggest.txt words (typo strategy)
     const tSug0 = performance.now();
     let totalSuggs = 0;
     for (let i = 0; i < suggestWords.length; i++) {

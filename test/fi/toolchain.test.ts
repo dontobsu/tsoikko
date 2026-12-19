@@ -106,8 +106,7 @@ describe("@tsoikko/fi dictionary compiler", () => {
         assert.ok(compiled.autocorrVfst !== null && compiled.autocorrVfst.byteLength > 1000);
         assert.ok(compiled.indexTxt.includes("Language: fi-x-custom"));
 
-        const voikko = new Voikko({
-            morVfst: compiled.morVfst,
+        const voikko = new Voikko(compiled.morVfst, {
             autocorrVfst: compiled.autocorrVfst,
         });
         // Stock words work
@@ -118,9 +117,9 @@ describe("@tsoikko/fi dictionary compiler", () => {
         // Grammar checking works with compiled mor.vfst + autocorr.vfst
         const gcErrs = voikko.grammarErrors("Se oli joten kuten, ja en juoksen.");
         assert.equal(gcErrs.length, 2);
-        assert.equal(gcErrs[0]!.errorCode, 1);
+        assert.equal(gcErrs[0]!.code, "invalid_spelling");
         assert.deepEqual(gcErrs[0]!.suggestions, ["jotenkuten"]);
-        assert.equal(gcErrs[1]!.errorCode, 13);
+        assert.equal(gcErrs[1]!.code, "negative_verb_mismatch");
 
         // Custom word inflections work (av1 gradation kk -> k, av2 gradation d -> t)
         assert.equal(voikko.spell("zorblakko"), true);

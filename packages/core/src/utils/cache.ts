@@ -18,12 +18,12 @@ export interface CacheStore<V> {
  * All caches default to disabled (`undefined`).
  */
 export interface VoikkoCaches {
-	/** Cache for `voikko.spell(word)`. Cleared automatically when spelling options change. */
+	/** Cache for `voikko.spell(word)`. */
 	readonly spell?: CacheStore<boolean>;
-	/** Cache for `voikko.suggest(word)`. Cleared automatically when spelling or strategy options change. */
+	/** Cache for `voikko.suggest(word)`. */
 	readonly suggest?: CacheStore<readonly string[]>;
-	/** Cache for 14-bit packed word-level grammar flags inside `voikko.grammarErrors()`. */
-	readonly grammarToken?: CacheStore<number>;
+	/** Opaque cache for word-level grammar analysis inside `voikko.grammarErrors()`. */
+	readonly grammarToken?: CacheStore<unknown>;
 	/** Cache for abbreviation dot checks (`"word." -> boolean`) during `grammarErrors()` sentence splitting. */
 	readonly dotWord?: CacheStore<boolean>;
 }
@@ -32,7 +32,7 @@ export interface VoikkoCaches {
  * Lightweight two-generation bounded `CacheStore<V>` with O(1) lookup and
  * strictly bounded memory (`<= 2 * maxEntriesPerGen` entries).
  */
-export class BoundedCache<V> implements CacheStore<V> {
+export class BoundedCache<V = unknown> implements CacheStore<V> {
 	private current = new Map<string, V>();
 	private previous = new Map<string, V>();
 	private readonly maxEntriesPerGen: number;

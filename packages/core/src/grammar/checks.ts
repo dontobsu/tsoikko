@@ -18,8 +18,6 @@ import {
 	isLowerCode,
 } from "../character/simple-char.ts";
 import type { VoikkoRuntimeOptions } from "../spellchecker/types.ts";
-import { TokenType } from "../tokenizer/tokenizer.ts";
-import { GrammarErrorCode } from "./error.ts";
 import {
 	type AppendGrammarError,
 	FollowingVerbType,
@@ -51,31 +49,31 @@ export function gcLocalPunctuation(
 	for (let i = 0; i < tokenCount; i++) {
 		const t = tokens[i]!;
 		switch (t.type) {
-			case TokenType.WHITESPACE:
+			case "whitespace":
 				if (t.tokenlen > 1) {
 					appendError({
-						errorCode: GrammarErrorCode.EXTRA_WHITESPACE,
-						startPos: t.pos,
-						errorLen: t.tokenlen,
+						code: "extra_whitespace",
+						start: t.pos,
+						length: t.tokenlen,
 						suggestions: [" "],
 					});
 				} else if (i + 1 < tokenCount) {
 					const t2 = tokens[i + 1]!;
 					if (
-						t2.type === TokenType.PUNCTUATION &&
+						t2.type === "punctuation" &&
 						t2.str.charCodeAt(0) === 0x2c /* ',' */
 					) {
 						appendError({
-							errorCode: GrammarErrorCode.SPACE_BEFORE_PUNCTUATION,
-							startPos: t.pos,
-							errorLen: 2,
+							code: "space_before_punctuation",
+							start: t.pos,
+							length: 2,
 							suggestions: [","],
 						});
 					}
 				}
 				break;
 
-			case TokenType.PUNCTUATION: {
+			case "punctuation": {
 				const c0 = t.str.charCodeAt(0);
 				if (c0 === 0x5b /* '[' */) {
 					// [2] etc. can be skipped
@@ -92,9 +90,9 @@ export function gcLocalPunctuation(
 						continue;
 					}
 					appendError({
-						errorCode: GrammarErrorCode.INVALID_SENTENCE_STARTER,
-						startPos: t.pos === 0 ? 0 : t.pos - 1,
-						errorLen: t.pos === 0 ? 1 : 2,
+						code: "invalid_sentence_starter",
+						start: t.pos === 0 ? 0 : t.pos - 1,
+						length: t.pos === 0 ? 1 : 2,
 						suggestions: [],
 					});
 					continue;
@@ -102,13 +100,13 @@ export function gcLocalPunctuation(
 				if (c0 === 0x2c /* ',' */ && i + 1 < tokenCount) {
 					const t2 = tokens[i + 1]!;
 					if (
-						t2.type === TokenType.PUNCTUATION &&
+						t2.type === "punctuation" &&
 						t2.str.charCodeAt(0) === 0x2c /* ',' */
 					) {
 						appendError({
-							errorCode: GrammarErrorCode.EXTRA_COMMA,
-							startPos: t.pos,
-							errorLen: 2,
+							code: "extra_comma",
+							start: t.pos,
+							length: 2,
 							suggestions: [","],
 						});
 					}
@@ -131,16 +129,16 @@ export function gcPunctuationOfQuotations(
 
 	for (let i = 0; i + 2 < tokenCount; i++) {
 		const t0 = tokens[i]!;
-		if (t0.type !== TokenType.PUNCTUATION) {
+		if (t0.type !== "punctuation") {
 			continue;
 		}
 		const c0 = t0.str.charCodeAt(0);
 		if (c0 === 0x201c /* '“' */) {
 			// Foreign quotation mark -> report error and stop processing further.
 			appendError({
-				errorCode: GrammarErrorCode.FOREIGN_QUOTATION_MARK,
-				startPos: t0.pos,
-				errorLen: 1,
+				code: "foreign_quotation_mark",
+				start: t0.pos,
+				length: 1,
 				suggestions: ["\u201d"],
 			});
 			return;
@@ -148,7 +146,7 @@ export function gcPunctuationOfQuotations(
 
 		const t1 = tokens[i + 1]!;
 		if (
-			t1.type !== TokenType.PUNCTUATION ||
+			t1.type !== "punctuation" ||
 			!isFinnishQuotationMark(t1.str.charCodeAt(0))
 		) {
 			continue;
@@ -156,7 +154,7 @@ export function gcPunctuationOfQuotations(
 
 		const t2 = tokens[i + 2]!;
 		if (
-			t2.type !== TokenType.PUNCTUATION ||
+			t2.type !== "punctuation" ||
 			t2.str.charCodeAt(0) !== 0x2c /* ',' */
 		) {
 			continue;
@@ -165,16 +163,16 @@ export function gcPunctuationOfQuotations(
 		const quoteChar = t1.str[0]!;
 		if (c0 === 0x2e /* '.' */) {
 			appendError({
-				errorCode: GrammarErrorCode.INVALID_PUNCTUATION_AT_END_OF_QUOTATION,
-				startPos: t0.pos,
-				errorLen: 3,
+				code: "invalid_punctuation_at_end_of_quotation",
+				start: t0.pos,
+				length: 3,
 				suggestions: [`${quoteChar},`],
 			});
 		} else if (c0 === 0x21 /* '!' */ || c0 === 0x3f /* '?' */) {
 			appendError({
-				errorCode: GrammarErrorCode.INVALID_PUNCTUATION_AT_END_OF_QUOTATION,
-				startPos: t0.pos,
-				errorLen: 3,
+				code: "invalid_punctuation_at_end_of_quotation",
+				start: t0.pos,
+				length: 3,
 				suggestions: [`${c0 === 0x21 ? "!" : "?"}${quoteChar}`],
 			});
 		}
@@ -190,14 +188,14 @@ export function gcRepeatingWords(
 
 	for (let i = 0; i + 2 < tokenCount; i++) {
 		const t0 = tokens[i]!;
-		if (t0.type !== TokenType.WORD) continue;
+		if (t0.type !== "word") continue;
 		const t1 = tokens[i + 1]!;
-		if (t1.type !== TokenType.WHITESPACE) {
+		if (t1.type !== "whitespace") {
 			i++;
 			continue;
 		}
 		const t2 = tokens[i + 2]!;
-		if (t2.type !== TokenType.WORD) {
+		if (t2.type !== "word") {
 			i += 2;
 			continue;
 		}
@@ -215,9 +213,9 @@ export function gcRepeatingWords(
 			continue;
 		}
 		appendError({
-			errorCode: GrammarErrorCode.REPEATING_WORD,
-			startPos: t0.pos,
-			errorLen: t0.tokenlen + t1.tokenlen + t2.tokenlen,
+			code: "repeating_word",
+			start: t0.pos,
+			length: t0.tokenlen + t1.tokenlen + t2.tokenlen,
 			suggestions: [t0.str],
 		});
 	}
@@ -236,12 +234,12 @@ export function gcEndPunctuation(
 	const sentence = paragraph.sentences[paragraph.sentences.length - 1]!;
 	if (sentence.tokens.length === 0) return;
 	const token = sentence.tokens[sentence.tokens.length - 1]!;
-	if (token.type === TokenType.PUNCTUATION) return;
+	if (token.type === "punctuation") return;
 
 	appendError({
-		errorCode: GrammarErrorCode.TERMINATING_PUNCTUATION_MISSING,
-		startPos: token.pos,
-		errorLen: token.tokenlen,
+		code: "terminating_punctuation_missing",
+		start: token.pos,
+		length: token.tokenlen,
 		suggestions: [],
 	});
 }
@@ -258,7 +256,7 @@ export function checkMissingVerb(
 	}
 
 	const firstToken = tokens[0]!;
-	if (firstToken.type === TokenType.PUNCTUATION) {
+	if (firstToken.type === "punctuation") {
 		return;
 	}
 	if (
@@ -280,12 +278,12 @@ export function checkMissingVerb(
 		if (token.str.charCodeAt(0) === 0x09 /* '\t' */) {
 			return;
 		}
-		if (token.type === TokenType.OPAQUE) {
+		if (token.type === "opaque") {
 			wordCount++;
 			if (token.possibleMainVerb) {
 				foundVerbInSentence = true;
 			}
-		} else if (token.type === TokenType.WORD) {
+		} else if (token.type === "word") {
 			wordCount++;
 			if (
 				!token.isValidWord ||
@@ -316,9 +314,9 @@ export function checkMissingVerb(
 					const prevVerb = tokens[lastVerbStartToken]!;
 					if (i !== lastVerbStartToken + 2 || token.str !== prevVerb.str) {
 						appendError({
-							errorCode: GrammarErrorCode.EXTRA_MAIN_VERB,
-							startPos: prevVerb.pos,
-							errorLen: token.pos + token.tokenlen - prevVerb.pos,
+							code: "extra_main_verb",
+							start: prevVerb.pos,
+							length: token.pos + token.tokenlen - prevVerb.pos,
 							suggestions: [],
 						});
 					}
@@ -328,10 +326,10 @@ export function checkMissingVerb(
 					lastVerbStartToken = i;
 				}
 			}
-		} else if (token.type === TokenType.PUNCTUATION) {
+		} else if (token.type === "punctuation") {
 			foundVerbInCurrentClause = false;
 		}
-		if (token.type !== TokenType.WHITESPACE) {
+		if (token.type !== "whitespace") {
 			lastNonWhitespace = token;
 		}
 	}
@@ -350,9 +348,9 @@ export function checkMissingVerb(
 	}
 
 	appendError({
-		errorCode: GrammarErrorCode.MISSING_MAIN_VERB,
-		startPos: sentence.pos,
-		errorLen:
+		code: "missing_main_verb",
+		start: sentence.pos,
+		length:
 			lastNonWhitespace.pos + lastNonWhitespace.tokenlen - sentence.pos,
 		suggestions: [],
 	});
@@ -368,16 +366,16 @@ export function checkNegativeVerb(
 	for (let i = 0; i + 2 < tokenCount; i++) {
 		const token = tokens[i]!;
 		if (
-			token.type === TokenType.WORD &&
-			tokens[i + 1]!.type === TokenType.WHITESPACE &&
-			tokens[i + 2]!.type === TokenType.WORD
+			token.type === "word" &&
+			tokens[i + 1]!.type === "whitespace" &&
+			tokens[i + 2]!.type === "word"
 		) {
 			const word2 = tokens[i + 2]!;
 			if (token.isVerbNegative && word2.isPositiveVerb) {
 				appendError({
-					errorCode: GrammarErrorCode.NEGATIVE_VERB_MISMATCH,
-					startPos: token.pos,
-					errorLen: word2.pos + word2.tokenlen - token.pos,
+					code: "negative_verb_mismatch",
+					start: token.pos,
+					length: word2.pos + word2.tokenlen - token.pos,
 					suggestions: [],
 				});
 			}
@@ -395,9 +393,9 @@ export function checkCompoundVerb(
 	for (let i = 0; i + 2 < tokenCount; i++) {
 		const token = tokens[i]!;
 		if (
-			token.type === TokenType.WORD &&
-			tokens[i + 1]!.type === TokenType.WHITESPACE &&
-			tokens[i + 2]!.type === TokenType.WORD
+			token.type === "word" &&
+			tokens[i + 1]!.type === "whitespace" &&
+			tokens[i + 2]!.type === "word"
 		) {
 			const word2 = tokens[i + 2]!;
 			if (
@@ -405,9 +403,9 @@ export function checkCompoundVerb(
 				word2.verbFollowerType === FollowingVerbType.MA_INFINITIVE
 			) {
 				appendError({
-					errorCode: GrammarErrorCode.A_INFINITIVE_REQUIRED,
-					startPos: token.pos,
-					errorLen: word2.pos + word2.tokenlen - token.pos,
+					code: "a_infinitive_required",
+					start: token.pos,
+					length: word2.pos + word2.tokenlen - token.pos,
 					suggestions: [],
 				});
 			} else if (
@@ -415,9 +413,9 @@ export function checkCompoundVerb(
 				word2.verbFollowerType === FollowingVerbType.A_INFINITIVE
 			) {
 				appendError({
-					errorCode: GrammarErrorCode.MA_INFINITIVE_REQUIRED,
-					startPos: token.pos,
-					errorLen: word2.pos + word2.tokenlen - token.pos,
+					code: "ma_infinitive_required",
+					start: token.pos,
+					length: word2.pos + word2.tokenlen - token.pos,
 					suggestions: [],
 				});
 			}
@@ -434,7 +432,7 @@ export function checkSidesana(
 	if (tokenCount === 0) {
 		return;
 	}
-	if (tokens[tokenCount - 1]!.type === TokenType.WHITESPACE) {
+	if (tokens[tokenCount - 1]!.type === "whitespace") {
 		tokenCount--;
 	}
 	if (tokenCount >= 2) {
@@ -443,13 +441,13 @@ export function checkSidesana(
 		if (
 			secondLast.isConjunction &&
 			secondLast.str !== "vaan" && // "mitä vaan" ~ "mitä vain"
-			last.type === TokenType.PUNCTUATION &&
+			last.type === "punctuation" &&
 			last.str === "."
 		) {
 			appendError({
-				errorCode: GrammarErrorCode.MISPLACED_SIDESANA,
-				startPos: secondLast.pos,
-				errorLen: secondLast.tokenlen,
+				code: "misplaced_sidesana",
+				start: secondLast.pos,
+				length: secondLast.tokenlen,
 				suggestions: [],
 			});
 		}
