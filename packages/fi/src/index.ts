@@ -83,6 +83,21 @@ export {
     type SuggestInflectionsOptions,
 } from "./inflections.ts";
 export {
+    SERVE_PROTOCOL_VERSION,
+    type ServeBuildRequest,
+    type ServeBuildResponse,
+    type ServeErrorResponse,
+    type ServeInflectRequest,
+    type ServeInflectResponse,
+    type ServePingRequest,
+    type ServePingResponse,
+    type ServeRequest,
+    type ServeRequestId,
+    type ServeResponse,
+    type ServeVowelType,
+    TSOIKKO_FI_VERSION,
+} from "./serve-protocol.ts";
+export {
     capitalCharRegexp,
     type FlagAttribute,
     getWordformInflVowelType,

@@ -1,6 +1,6 @@
 {
     "name": "@tsoikko/fi",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "description": "Pure TypeScript port of voikko-fi Finnish morphology compiler, vocabulary data, and inflection previewer",
     "license": "GPL-2.0-or-later",
     "type": "module",
@@ -8,7 +8,9 @@
         ".": {
             "types": "./dist/index.d.ts",
             "default": "./dist/index.js"
-        }
+        },
+        "./bundle": "./dist/tsoikko-fi.mjs",
+        "./package.json": "./package.json"
     },
     "bin": {
         "tsoikko-fi": "./dist/tsoikko-fi.mjs"
@@ -21,7 +23,7 @@
         "src"
     ],
     "peerDependencies": {
-        "@tsoikko/core": ">=0.1.0"
+        "@tsoikko/core": ">=0.2.0"
     },
     "peerDependenciesMeta": {
         "@tsoikko/core": {

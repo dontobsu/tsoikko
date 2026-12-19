@@ -24,32 +24,28 @@ import { createInterface } from "node:readline";
 import {
     compileFinnishDictionary,
     type CompileDictionaryOptions,
+    DEFAULT_DATA_DIR,
 } from "./compiler.ts";
 import {
     type DefaultInflectionTables,
     loadDefaultInflectionTypes,
     suggestInflections,
 } from "./inflections.ts";
+import {
+    SERVE_PROTOCOL_VERSION,
+    type ServeBuildRequest,
+    type ServeBuildResponse,
+    type ServeErrorResponse,
+    type ServeInflectRequest,
+    type ServeInflectResponse,
+    type ServePingResponse,
+    type ServeRequest,
+    type ServeRequestId,
+    type ServeResponse,
+    type ServeVowelType,
+    TSOIKKO_FI_VERSION,
+} from "./serve-protocol.ts";
 import { VowelType, type VowelTypeValue } from "./voikkoutils.ts";
-
-interface WorkerRequest {
-    id?: string | number;
-    cmd: "build" | "inflect" | "ping";
-    dataDir?: string;
-    outDir?: string;
-    extraWordlistPaths?: string[];
-    extraWordlistXmls?: string[];
-    extraUsage?: string[];
-    style?: string[];
-    sourceid?: boolean;
-    includeAutocorrect?: boolean;
-    variant?: string;
-    description?: string;
-    word?: string;
-    wordClasses?: string[];
-    vowelType?: "a" | "ä" | "aä";
-    characteristicOnly?: boolean;
-}
 
 function splitListArg(value: string): string[] {
     return value
@@ -79,7 +75,7 @@ function printUsage(): void {
     );
 }
 
-function handleBuild(req: WorkerRequest): Record<string, unknown> {
+function handleBuild(req: ServeBuildRequest): ServeBuildResponse {
     if (!req.outDir) {
         throw new Error("Missing outDir");
     }
@@ -141,16 +137,14 @@ function handleBuild(req: WorkerRequest): Record<string, unknown> {
 }
 
 function handleInflect(
-    req: WorkerRequest,
+    req: ServeInflectRequest,
     tables?: DefaultInflectionTables,
-): Record<string, unknown> {
+): ServeInflectResponse {
     if (!req.word || !req.wordClasses || req.wordClasses.length === 0) {
         throw new Error("Missing word or wordClasses");
     }
     const resolvedTables =
-        req.dataDir !== undefined
-            ? loadDefaultInflectionTypes(req.dataDir)
-            : tables;
+        tables ?? loadDefaultInflectionTypes(req.dataDir);
     const suggestions = suggestInflections(req.word, req.wordClasses, {
         tables: resolvedTables,
         vowelType: parseVowelTypeOpt(req.vowelType),
@@ -164,33 +158,48 @@ function handleInflect(
 }
 
 async function runServe(): Promise<void> {
-    let tables: DefaultInflectionTables | undefined;
+    const tablesByDataDir = new Map<string, DefaultInflectionTables>();
+    const getTables = (dataDir?: string): DefaultInflectionTables => {
+        const key = resolve(dataDir ?? DEFAULT_DATA_DIR);
+        let cached = tablesByDataDir.get(key);
+        if (cached === undefined) {
+            cached = loadDefaultInflectionTypes(key);
+            tablesByDataDir.set(key, cached);
+        }
+        return cached;
+    };
+
     const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
     for await (const rawLine of rl) {
         const line = rawLine.trim();
         if (line.length === 0) continue;
-        let reqId: string | number | undefined;
+        let reqId: ServeRequestId | undefined;
         try {
-            const req = JSON.parse(line) as WorkerRequest;
+            const req = JSON.parse(line) as ServeRequest;
             reqId = req.id;
-            let res: Record<string, unknown>;
+            let res: ServeResponse;
             if (req.cmd === "ping") {
-                res = { ok: true, pong: true };
+                const pingRes: ServePingResponse = {
+                    ok: true,
+                    pong: true,
+                    version: TSOIKKO_FI_VERSION,
+                    protocolVersion: SERVE_PROTOCOL_VERSION,
+                };
+                res = pingRes;
             } else if (req.cmd === "build") {
                 res = handleBuild(req);
             } else if (req.cmd === "inflect") {
-                if (tables === undefined) {
-                    tables = loadDefaultInflectionTypes();
-                }
-                res = handleInflect(req, tables);
+                res = handleInflect(req, getTables(req.dataDir));
             } else {
-                throw new Error(`Unknown command: ${String((req as { cmd?: unknown }).cmd)}`);
+                throw new Error(
+                    `Unknown command: ${String((req as { cmd?: unknown }).cmd)}`,
+                );
             }
             if (reqId !== undefined) res.id = reqId;
             process.stdout.write(JSON.stringify(res) + "\n");
         } catch (err) {
             const message = err instanceof Error ? err.message : String(err);
-            const res: Record<string, unknown> = { ok: false, error: message };
+            const res: ServeErrorResponse = { ok: false, error: message };
             if (reqId !== undefined) res.id = reqId;
             process.stdout.write(JSON.stringify(res) + "\n");
         }
@@ -212,8 +221,9 @@ async function main(): Promise<void> {
     }
 
     if (cmd === "build") {
-        const req: WorkerRequest = {
+        const req: ServeBuildRequest = {
             cmd: "build",
+            outDir: "",
             extraWordlistPaths: [],
             extraUsage: [],
             style: [],
@@ -248,8 +258,9 @@ async function main(): Promise<void> {
     }
 
     if (cmd === "inflect") {
-        const req: WorkerRequest = {
+        const req: ServeInflectRequest = {
             cmd: "inflect",
+            word: "",
             wordClasses: [],
         };
         for (let i = 1; i < args.length; i++) {
@@ -257,11 +268,11 @@ async function main(): Promise<void> {
             if (a === "--word" && i + 1 < args.length) {
                 req.word = args[++i]!;
             } else if (a === "--class" && i + 1 < args.length) {
-                req.wordClasses!.push(args[++i]!);
+                req.wordClasses.push(args[++i]!);
             } else if (a === "--data-dir" && i + 1 < args.length) {
                 req.dataDir = args[++i]!;
             } else if (a === "--vtype" && i + 1 < args.length) {
-                req.vowelType = args[++i]! as "a" | "ä" | "aä";
+                req.vowelType = args[++i]! as ServeVowelType;
             } else if (a === "--characteristic-only") {
                 req.characteristicOnly = true;
             } else {

@@ -17,7 +17,15 @@
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { copyFileSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import {
+    copyFileSync,
+    cpSync,
+    mkdtempSync,
+    readFileSync,
+    rmSync,
+    symlinkSync,
+} from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { describe, it } from "node:test";
@@ -28,7 +36,12 @@ import {
     compileFinnishDictionary,
     inflectWord,
     loadDefaultInflectionTypes,
+    SERVE_PROTOCOL_VERSION,
+    type ServeInflectResponse,
+    type ServePingResponse,
+    type ServeResponse,
     suggestInflections,
+    TSOIKKO_FI_VERSION,
 } from "../../packages/fi/src/index.ts";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -219,12 +232,105 @@ describe("@tsoikko/fi stdio worker", () => {
 
         await done;
         assert.equal(responses.length, 2);
-        assert.equal(responses[0]!.ok, true);
-        assert.equal(responses[0]!.pong, true);
-        assert.equal(responses[1]!.ok, true);
-        assert.ok(Array.isArray(responses[1]!.suggestions));
-        const suggs = responses[1]!.suggestions as Array<{ infclass: string }>;
-        assert.ok(suggs.some((s) => s.infclass === "kala-av1"));
+        const pingRes = responses[0] as unknown as ServePingResponse;
+        const inflectRes = responses[1] as unknown as ServeInflectResponse;
+        assert.equal(pingRes.ok, true);
+        assert.equal(pingRes.pong, true);
+        assert.equal(pingRes.version, TSOIKKO_FI_VERSION);
+        assert.equal(pingRes.protocolVersion, SERVE_PROTOCOL_VERSION);
+        assert.equal(inflectRes.ok, true);
+        assert.ok(Array.isArray(inflectRes.suggestions));
+        assert.ok(inflectRes.suggestions.some((s) => s.infclass === "kala-av1"));
+    });
+
+    it("caches inflection tables per custom dataDir across serve requests", async () => {
+        const tempDataDir = mkdtempSync(join(tmpdir(), "tsoikko-fi-datadir-"));
+        try {
+            cpSync(join(FI_DATA_DIR, "aff"), join(tempDataDir, "aff"), {
+                recursive: true,
+            });
+
+            const child = spawn(process.execPath, [BIN_PATH, "serve"], {
+                stdio: ["pipe", "pipe", "pipe"],
+            });
+
+            const responses: ServeResponse[] = [];
+            let stderr = "";
+            child.stderr.on("data", (chunk: Buffer) => {
+                stderr += chunk.toString("utf8");
+            });
+
+            const done = new Promise<void>((resolveDone, rejectDone) => {
+                let buf = "";
+                child.stdout.on("data", (chunk: Buffer) => {
+                    buf += chunk.toString("utf8");
+                    const lines = buf.split("\n");
+                    buf = lines.pop() ?? "";
+                    for (const line of lines) {
+                        if (line.trim().length > 0) {
+                            const res = JSON.parse(line) as ServeResponse;
+                            responses.push(res);
+                            if (responses.length === 1) {
+                                // Remove aff files after first inflect to prove second hits cache
+                                rmSync(join(tempDataDir, "aff"), {
+                                    recursive: true,
+                                    force: true,
+                                });
+                                child.stdin.write(
+                                    JSON.stringify({
+                                        id: 2,
+                                        cmd: "inflect",
+                                        dataDir: tempDataDir,
+                                        word: "talo",
+                                        wordClasses: ["noun"],
+                                        characteristicOnly: true,
+                                    }) + "\n",
+                                );
+                            } else if (responses.length >= 2) {
+                                child.stdin.end();
+                            }
+                        }
+                    }
+                });
+                child.on("error", rejectDone);
+                child.on("close", (code) => {
+                    if (code === 0) resolveDone();
+                    else rejectDone(new Error(`Worker exited ${code}: ${stderr}`));
+                });
+            });
+
+            child.stdin.write(
+                JSON.stringify({
+                    id: 1,
+                    cmd: "inflect",
+                    dataDir: tempDataDir,
+                    word: "kukka",
+                    wordClasses: ["noun"],
+                    characteristicOnly: true,
+                }) + "\n",
+            );
+
+            await done;
+            assert.equal(responses.length, 2);
+            const first = responses[0] as ServeInflectResponse;
+            const second = responses[1] as ServeInflectResponse;
+            assert.equal(first.ok, true);
+            assert.ok(first.suggestions.some((s) => s.infclass === "kala-av1"));
+            assert.equal(second.ok, true);
+            assert.ok(second.suggestions.some((s) => s.infclass === "valo"));
+        } finally {
+            rmSync(tempDataDir, { recursive: true, force: true });
+        }
+    });
+
+    it("resolves ./package.json and ./bundle subpath exports and matches package version", () => {
+        const fiRequire = createRequire(resolve(FI_PKG_DIR, "package.json"));
+        const pkgPath = fiRequire.resolve("@tsoikko/fi/package.json");
+        const bundlePath = fiRequire.resolve("@tsoikko/fi/bundle");
+        assert.equal(pkgPath, resolve(FI_PKG_DIR, "package.json"));
+        assert.equal(bundlePath, BUNDLED_BIN_PATH);
+        const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as { version: string };
+        assert.equal(TSOIKKO_FI_VERSION, pkg.version);
     });
 
     it("runs standalone dist/tsoikko-fi.mjs bundle with adjacent data/ and no node_modules", async () => {
@@ -285,6 +391,9 @@ describe("@tsoikko/fi stdio worker", () => {
             await done;
             assert.equal(responses.length, 2);
             assert.equal(responses[0]!.ok, true);
+            assert.equal(responses[0]!.pong, true);
+            assert.equal(responses[0]!.version, TSOIKKO_FI_VERSION);
+            assert.equal(responses[0]!.protocolVersion, SERVE_PROTOCOL_VERSION);
             assert.equal(responses[1]!.ok, true);
             const suggs = responses[1]!.suggestions as Array<{ infclass: string }>;
             assert.ok(suggs.some((s) => s.infclass === "valo"));
