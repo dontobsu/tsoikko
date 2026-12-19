@@ -26,8 +26,11 @@ export {
     DEFAULT_DATA_DIR,
     generateAllLexc,
     generateIndexTxt,
+    loadAutocorrectEntries,
     loadStockVocabularyXml,
     loadWords,
+    normalizeWordForm,
+    type WordMatchRule,
 } from "./compiler.ts";
 export {
     formatVocabularyLexc,

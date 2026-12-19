@@ -24,6 +24,7 @@ import {
     readFileSync,
     rmSync,
     symlinkSync,
+    writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -35,8 +36,12 @@ import { Voikko } from "../../packages/core/src/index.ts";
 import {
     compileFinnishDictionary,
     inflectWord,
+    loadAutocorrectEntries,
     loadDefaultInflectionTypes,
+    loadWords,
+    normalizeWordForm,
     SERVE_PROTOCOL_VERSION,
+    type ServeBuildResponse,
     type ServeInflectResponse,
     type ServePingResponse,
     type ServeResponse,
@@ -182,6 +187,184 @@ describe("@tsoikko/fi dictionary compiler", () => {
         assert.equal(compiled.warnings[2]!.word, "luokaton");
         assert.equal(compiled.warnings[3]!.code, "missing_forms");
         assert.equal(compiled.warnings[3]!.wordId, "w9999954");
+    });
+
+    it("supports vocabulary exclusions and overlays by normalized form, class, and id", () => {
+        // Unit-level verification of loadWords() normalization & scoping
+        assert.equal(normalizeWordForm("kotti=kärry"), "kottikärry");
+        assert.equal(normalizeWordForm("aika|raja"), "aikaraja");
+
+        const filteredWords = loadWords({
+            excludeWords: [
+                "kottikärry", // matches stock <form>kotti=kärry</form>
+                { form: "panna", classes: ["noun"] }, // keeps verb panna (w510534)
+            ],
+            excludeWordIds: ["w517751"], // keeps homonym vuori w517752 (huuli)
+        });
+        assert.equal(
+            filteredWords.some((w) =>
+                w.forms.some((f) => normalizeWordForm(f) === "kottikärry"),
+            ),
+            false,
+        );
+        assert.equal(
+            filteredWords.some(
+                (w) => w.forms.includes("panna") && w.classes.includes("noun"),
+            ),
+            false,
+        );
+        assert.equal(
+            filteredWords.some(
+                (w) => w.forms.includes("panna") && w.classes.includes("verb"),
+            ),
+            true,
+        );
+        assert.equal(
+            filteredWords.some((w) => w.id === "w517751"),
+            false,
+        );
+        assert.equal(
+            filteredWords.some((w) => w.id === "w517752"),
+            true,
+        );
+
+        // Full compiled dictionary test combining exclusions, form+class override,
+        // id-targeted homonym override, upsert, and warning collection on overrides.
+        const overrideXml = `<?xml version="1.0" encoding="UTF-8"?>
+<wordlist xml:lang="fi">
+<word>
+  <forms><form>kukka</form></forms>
+  <classes><wclass>noun</wclass></classes>
+  <inflection><infclass>kala</infclass></inflection>
+</word>
+<word id="w517751">
+  <forms><form>vuori</form></forms>
+  <classes><wclass>adverb</wclass></classes>
+</word>
+<word id="custom-upsert">
+  <forms><form>zorblaatti</form></forms>
+  <classes><wclass>noun</wclass></classes>
+  <inflection><infclass>risti-av1</infclass></inflection>
+</word>
+<word id="custom-bad-override">
+  <forms><form>rikkinäinen</form></forms>
+  <classes><wclass>noun</wclass></classes>
+</word>
+</wordlist>`;
+
+        const compiled = compileFinnishDictionary({
+            excludeWords: [
+                "kissa",
+                { form: "panna", classes: ["noun"] },
+            ],
+            overrideWordlistXmls: [overrideXml],
+            includeAutocorrect: false,
+        });
+
+        // Malformed override entry surfaces a structured warning
+        assert.equal(compiled.warnings.length, 1);
+        assert.equal(compiled.warnings[0]!.code, "missing_infclass");
+        assert.equal(compiled.warnings[0]!.wordId, "custom-bad-override");
+
+        const voikko = new Voikko(compiled.morVfst);
+
+        // Excluded by normalized form (any class)
+        assert.equal(voikko.spell("kissa"), false);
+        assert.equal(voikko.spell("kissan"), false);
+        assert.equal(voikko.spell("talo"), true);
+
+        // Excluded by (form, classes): noun panna removed (no nimisana / pannaa), verb panna preserved
+        assert.equal(voikko.spell("pannaa"), false);
+        assert.equal(
+            voikko.analyze("panna").some((a) => a.CLASS === "nimisana"),
+            false,
+        );
+        assert.equal(
+            voikko.analyze("panna").some((a) => a.CLASS === "teonsana"),
+            true,
+        );
+        assert.equal(voikko.spell("panen"), true);
+
+        // Overridden by (form, classes) without ID: kukka now inflects as kala (no av1 gradation)
+        assert.equal(voikko.spell("kukka"), true);
+        assert.equal(voikko.spell("kukkan"), true);
+        assert.equal(voikko.spell("kukan"), false);
+
+        // Overridden by ID (w517751 -> adverb): old risti plural vuorit is gone,
+        // override adverb analysis is present, and homonym w517752 (huuli -> vuoren/vuoret) stays intact
+        assert.equal(voikko.spell("vuorit"), false);
+        assert.equal(voikko.spell("vuoren"), true);
+        assert.equal(voikko.spell("vuoret"), true);
+        const vuoriAnalyses = voikko.analyze("vuori");
+        assert.ok(vuoriAnalyses.some((a) => a.CLASS === "seikkasana"));
+        assert.ok(vuoriAnalyses.some((a) => a.CLASS === "nimisana"));
+
+        // Upsert via overrideWordlistXmls (not in stock) inflects normally (tt -> t)
+        assert.equal(voikko.spell("zorblaatti"), true);
+        assert.equal(voikko.spell("zorblaatin"), true);
+    });
+
+    it("supports additive extraAutocorrectXmls and extraAutocorrectEntries with last-wins override", () => {
+        const extraAcXml = `<?xml version="1.0" encoding="UTF-8"?>
+<autocorrect xml:lang="fi">
+  <replacement>
+    <incorrect>zorbla virhe</incorrect>
+    <correct>zorblavirhe</correct>
+  </replacement>
+  <replacement>
+    <incorrect>aikalailla</incorrect>
+    <correct>aika tavalla</correct>
+  </replacement>
+</autocorrect>`;
+
+        const entries = loadAutocorrectEntries({
+            extraAutocorrectXmls: [extraAcXml],
+            extraAutocorrectEntries: [
+                { incorrect: "klo 10:00", correct: "kello 10.00" },
+            ],
+        });
+        assert.ok(entries.length > 200);
+        // Stock "aika=lailla" was deduplicated and overridden by "aikalailla"
+        const aikaRules = entries.filter(
+            (e) => e.incorrect.replaceAll("=", "") === "aikalailla",
+        );
+        assert.equal(aikaRules.length, 1);
+        assert.equal(aikaRules[0]!.correct, "aika tavalla");
+
+        const compiled = compileFinnishDictionary({
+            extraAutocorrectXmls: [extraAcXml],
+            extraAutocorrectEntries: [
+                { incorrect: "zorblavirhe2", correct: "zorbla virhe 2" },
+            ],
+            includeAutocorrect: true,
+        });
+
+        const voikko = new Voikko(compiled.morVfst, {
+            autocorrVfst: compiled.autocorrVfst,
+        });
+
+        // Stock rule still fires
+        const stockErrs = voikko.grammarErrors("Se oli joten kuten.");
+        assert.equal(stockErrs.length, 1);
+        assert.equal(stockErrs[0]!.code, "invalid_spelling");
+        assert.deepEqual(stockErrs[0]!.suggestions, ["jotenkuten"]);
+
+        // New custom XML rule fires
+        const customErrs = voikko.grammarErrors("Tämä on zorbla virhe.");
+        assert.equal(customErrs.length, 1);
+        assert.equal(customErrs[0]!.code, "invalid_spelling");
+        assert.deepEqual(customErrs[0]!.suggestions, ["zorblavirhe"]);
+
+        // Custom rule overrides stock "aika=lailla" -> "aika lailla"
+        const overrideErrs = voikko.grammarErrors("Se on aikalailla valmis.");
+        assert.equal(overrideErrs.length, 1);
+        assert.equal(overrideErrs[0]!.code, "invalid_spelling");
+        assert.deepEqual(overrideErrs[0]!.suggestions, ["aika tavalla"]);
+
+        // Structured extraAutocorrectEntries rule fires
+        const entryErrs = voikko.grammarErrors("Tämä on zorblavirhe2.");
+        assert.equal(entryErrs.length, 1);
+        assert.deepEqual(entryErrs[0]!.suggestions, ["zorbla virhe 2"]);
     });
 });
 
@@ -397,6 +580,175 @@ describe("@tsoikko/fi stdio worker", () => {
             assert.equal(responses[1]!.ok, true);
             const suggs = responses[1]!.suggestions as Array<{ infclass: string }>;
             assert.ok(suggs.some((s) => s.infclass === "valo"));
+        } finally {
+            rmSync(tempDir, { recursive: true, force: true });
+        }
+    });
+
+    it("supports build with overlays, exclusions, and extra autocorrect over serve", async () => {
+        const outDir = mkdtempSync(join(tmpdir(), "tsoikko-fi-serve-build-"));
+        try {
+            const child = spawn(process.execPath, [BIN_PATH, "serve"], {
+                stdio: ["pipe", "pipe", "pipe"],
+            });
+
+            const responses: ServeResponse[] = [];
+            let stderr = "";
+            child.stderr.on("data", (chunk: Buffer) => {
+                stderr += chunk.toString("utf8");
+            });
+
+            const done = new Promise<void>((resolveDone, rejectDone) => {
+                let buf = "";
+                child.stdout.on("data", (chunk: Buffer) => {
+                    buf += chunk.toString("utf8");
+                    const lines = buf.split("\n");
+                    buf = lines.pop() ?? "";
+                    for (const line of lines) {
+                        if (line.trim().length > 0) {
+                            responses.push(JSON.parse(line) as ServeResponse);
+                        }
+                    }
+                    if (responses.length >= 1) {
+                        child.stdin.end();
+                    }
+                });
+                child.on("error", rejectDone);
+                child.on("close", (code) => {
+                    if (code === 0) resolveDone();
+                    else rejectDone(new Error(`Worker exited ${code}: ${stderr}`));
+                });
+            });
+
+            const overrideXml = `<?xml version="1.0" encoding="UTF-8"?>
+<wordlist xml:lang="fi">
+<word>
+  <forms><form>kukka</form></forms>
+  <classes><wclass>noun</wclass></classes>
+  <inflection><infclass>kala</infclass></inflection>
+</word>
+</wordlist>`;
+
+            child.stdin.write(
+                JSON.stringify({
+                    id: "b1",
+                    cmd: "build",
+                    outDir,
+                    overrideWordlistXmls: [overrideXml],
+                    excludeWordIds: ["w517751"],
+                    excludeWords: ["kissa"],
+                    extraAutocorrectEntries: [
+                        { incorrect: "zorblatypo", correct: "zorblaoikein" },
+                    ],
+                }) + "\n",
+            );
+
+            await done;
+            assert.equal(responses.length, 1);
+            const buildRes = responses[0] as ServeBuildResponse;
+            assert.equal(buildRes.ok, true);
+            assert.equal(buildRes.id, "b1");
+            assert.ok(buildRes.autocorrPath !== null);
+
+            const voikko = new Voikko(readFileSync(buildRes.morPath), {
+                autocorrVfst: readFileSync(buildRes.autocorrPath!),
+            });
+            assert.equal(voikko.spell("kissa"), false);
+            assert.equal(voikko.spell("vuorit"), false);
+            assert.equal(voikko.spell("vuoren"), true);
+            assert.equal(voikko.spell("kukkan"), true);
+            assert.equal(voikko.spell("kukan"), false);
+
+            const errs = voikko.grammarErrors("Tämä on zorblatypo.");
+            assert.equal(errs.length, 1);
+            assert.deepEqual(errs[0]!.suggestions, ["zorblaoikein"]);
+        } finally {
+            rmSync(outDir, { recursive: true, force: true });
+        }
+    });
+
+    it("supports CLI build with --override-xml, --exclude-word, --exclude-word-id, and --extra-autocorrect-xml", async () => {
+        const tempDir = mkdtempSync(join(tmpdir(), "tsoikko-fi-cli-build-"));
+        try {
+            const outDir = join(tempDir, "out");
+            const overridePath = join(tempDir, "override.xml");
+            const extraAcPath = join(tempDir, "extra-ac.xml");
+            writeFileSync(
+                overridePath,
+                `<?xml version="1.0" encoding="UTF-8"?>
+<wordlist xml:lang="fi">
+<word>
+  <forms><form>kukka</form></forms>
+  <classes><wclass>noun</wclass></classes>
+  <inflection><infclass>kala</infclass></inflection>
+</word>
+</wordlist>`,
+                "utf8",
+            );
+            writeFileSync(
+                extraAcPath,
+                `<?xml version="1.0" encoding="UTF-8"?>
+<autocorrect xml:lang="fi">
+  <replacement>
+    <incorrect>clizorbla</incorrect>
+    <correct>clioikein</correct>
+  </replacement>
+</autocorrect>`,
+                "utf8",
+            );
+
+            const child = spawn(
+                process.execPath,
+                [
+                    BIN_PATH,
+                    "build",
+                    "--out",
+                    outDir,
+                    "--override-xml",
+                    overridePath,
+                    "--exclude-word",
+                    "kissa,panna:noun",
+                    "--exclude-word-id",
+                    "w517751",
+                    "--extra-autocorrect-xml",
+                    extraAcPath,
+                ],
+                { stdio: ["ignore", "pipe", "pipe"] },
+            );
+
+            let stdout = "";
+            let stderr = "";
+            child.stdout.on("data", (chunk: Buffer) => {
+                stdout += chunk.toString("utf8");
+            });
+            child.stderr.on("data", (chunk: Buffer) => {
+                stderr += chunk.toString("utf8");
+            });
+
+            const code = await new Promise<number | null>((resolveDone, rejectDone) => {
+                child.on("error", rejectDone);
+                child.on("close", resolveDone);
+            });
+            assert.equal(code, 0, `CLI build failed: ${stderr}`);
+
+            const res = JSON.parse(stdout) as ServeBuildResponse;
+            assert.equal(res.ok, true);
+            assert.ok(res.autocorrPath !== null);
+
+            const voikko = new Voikko(readFileSync(res.morPath), {
+                autocorrVfst: readFileSync(res.autocorrPath!),
+            });
+            assert.equal(voikko.spell("kissa"), false);
+            assert.equal(voikko.spell("pannaa"), false);
+            assert.equal(voikko.spell("panen"), true);
+            assert.equal(voikko.spell("vuorit"), false);
+            assert.equal(voikko.spell("vuoren"), true);
+            assert.equal(voikko.spell("kukkan"), true);
+            assert.equal(voikko.spell("kukan"), false);
+
+            const errs = voikko.grammarErrors("Tämä on clizorbla.");
+            assert.equal(errs.length, 1);
+            assert.deepEqual(errs[0]!.suggestions, ["clioikein"]);
         } finally {
             rmSync(tempDir, { recursive: true, force: true });
         }

@@ -25,6 +25,7 @@ import {
     compileFinnishDictionary,
     type CompileDictionaryOptions,
     DEFAULT_DATA_DIR,
+    type WordMatchRule,
 } from "./compiler.ts";
 import {
     type DefaultInflectionTables,
@@ -54,6 +55,20 @@ function splitListArg(value: string): string[] {
         .filter((s) => s.length > 0);
 }
 
+function parseExcludeWordArg(spec: string): WordMatchRule {
+    const colonIdx = spec.indexOf(":");
+    if (colonIdx === -1) {
+        return spec;
+    }
+    const form = spec.slice(0, colonIdx).trim();
+    const classes = spec
+        .slice(colonIdx + 1)
+        .split("+")
+        .map((c) => c.trim())
+        .filter((c) => c.length > 0);
+    return classes.length > 0 ? { form, classes } : form;
+}
+
 function parseVowelTypeOpt(v?: string): VowelTypeValue {
     if (v === "a") return VowelType.BACK;
     if (v === "ä") return VowelType.FRONT;
@@ -67,7 +82,7 @@ function printUsage(): void {
             "Usage: tsoikko-fi <command> [options]",
             "",
             "Commands:",
-            "  build   --out <dir> [--data-dir <dir>] [--extra-xml <path>]... [--style <list>]... [--extra-usage <list>]... [--sourceid] [--no-autocorrect] [--variant <name>] [--description <text>]",
+            "  build   --out <dir> [--data-dir <dir>] [--extra-xml <path>]... [--override-xml <path>]... [--exclude-word-id <list>]... [--exclude-word <form[:class1+class2]>...] [--autocorrect-xml <path>] [--extra-autocorrect-xml <path>]... [--style <list>]... [--extra-usage <list>]... [--sourceid] [--no-autocorrect] [--variant <name>] [--description <text>]",
             "  inflect --word <word> --class <wclass> [--class <wclass>...] [--data-dir <dir>] [--characteristic-only] [--vtype a|ä|aä]",
             "  serve   Persistent NDJSON worker reading JSON commands from stdin and writing responses to stdout",
             "",
@@ -91,11 +106,67 @@ function handleBuild(req: ServeBuildRequest): ServeBuildResponse {
         }
     }
 
+    const overrideWordlistXmls: string[] = [];
+    if (req.overrideWordlistPaths) {
+        for (const p of req.overrideWordlistPaths) {
+            overrideWordlistXmls.push(readFileSync(p, "utf8"));
+        }
+    }
+    if (req.overrideWordlistXmls) {
+        for (const xml of req.overrideWordlistXmls) {
+            overrideWordlistXmls.push(xml);
+        }
+    }
+
+    if (
+        req.autocorrectXmlPath !== undefined &&
+        req.autocorrectXml !== undefined
+    ) {
+        throw new Error(
+            "Cannot specify both autocorrectXmlPath and autocorrectXml",
+        );
+    }
+    const autocorrectXml =
+        req.autocorrectXml ??
+        (req.autocorrectXmlPath !== undefined
+            ? readFileSync(req.autocorrectXmlPath, "utf8")
+            : undefined);
+
+    const extraAutocorrectXmls: string[] = [];
+    if (req.extraAutocorrectPaths) {
+        for (const p of req.extraAutocorrectPaths) {
+            extraAutocorrectXmls.push(readFileSync(p, "utf8"));
+        }
+    }
+    if (req.extraAutocorrectXmls) {
+        for (const xml of req.extraAutocorrectXmls) {
+            extraAutocorrectXmls.push(xml);
+        }
+    }
+
     const t0 = performance.now();
     const opts: CompileDictionaryOptions = {
         dataDir: req.dataDir,
         extraWordlistXmls:
             extraWordlistXmls.length > 0 ? extraWordlistXmls : undefined,
+        overrideWordlistXmls:
+            overrideWordlistXmls.length > 0 ? overrideWordlistXmls : undefined,
+        excludeWordIds:
+            req.excludeWordIds && req.excludeWordIds.length > 0
+                ? req.excludeWordIds
+                : undefined,
+        excludeWords:
+            req.excludeWords && req.excludeWords.length > 0
+                ? req.excludeWords
+                : undefined,
+        autocorrectXml,
+        extraAutocorrectXmls:
+            extraAutocorrectXmls.length > 0 ? extraAutocorrectXmls : undefined,
+        extraAutocorrectEntries:
+            req.extraAutocorrectEntries &&
+            req.extraAutocorrectEntries.length > 0
+                ? req.extraAutocorrectEntries
+                : undefined,
         genLexOptions: {
             sourceid: req.sourceid ?? false,
             ...(req.extraUsage && req.extraUsage.length > 0
@@ -225,6 +296,10 @@ async function main(): Promise<void> {
             cmd: "build",
             outDir: "",
             extraWordlistPaths: [],
+            overrideWordlistPaths: [],
+            excludeWordIds: [],
+            excludeWords: [],
+            extraAutocorrectPaths: [],
             extraUsage: [],
             style: [],
         };
@@ -236,6 +311,18 @@ async function main(): Promise<void> {
                 req.dataDir = args[++i]!;
             } else if (a === "--extra-xml" && i + 1 < args.length) {
                 req.extraWordlistPaths!.push(args[++i]!);
+            } else if (a === "--override-xml" && i + 1 < args.length) {
+                req.overrideWordlistPaths!.push(args[++i]!);
+            } else if (a === "--exclude-word-id" && i + 1 < args.length) {
+                req.excludeWordIds!.push(...splitListArg(args[++i]!));
+            } else if (a === "--exclude-word" && i + 1 < args.length) {
+                for (const item of splitListArg(args[++i]!)) {
+                    req.excludeWords!.push(parseExcludeWordArg(item));
+                }
+            } else if (a === "--autocorrect-xml" && i + 1 < args.length) {
+                req.autocorrectXmlPath = args[++i]!;
+            } else if (a === "--extra-autocorrect-xml" && i + 1 < args.length) {
+                req.extraAutocorrectPaths!.push(args[++i]!);
             } else if (a === "--extra-usage" && i + 1 < args.length) {
                 req.extraUsage!.push(...splitListArg(args[++i]!));
             } else if (a === "--style" && i + 1 < args.length) {

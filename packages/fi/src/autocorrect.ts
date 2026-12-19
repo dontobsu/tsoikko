@@ -19,7 +19,10 @@
 import { type AutocorrectEntry, parseAutocorrectXml } from "./xml-wordlist.ts";
 
 function formatForLexc(s: string): string {
-    return s.replaceAll("=", "").replaceAll(" ", "@_SPACE_@");
+    return s
+        .replaceAll("=", "")
+        .replace(/[%!:;0]/g, "%$&")
+        .replaceAll(" ", "@_SPACE_@");
 }
 
 export function generateAutocorrectLexcFromEntries(

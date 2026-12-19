@@ -16,9 +16,10 @@
  * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
  */
 
-import type { CompiledDictionary } from "./compiler.ts";
+import type { CompiledDictionary, WordMatchRule } from "./compiler.ts";
 import type { WordlistWarning } from "./generate-lex.ts";
 import type { InflectionSuggestion } from "./inflections.ts";
+import type { AutocorrectEntry } from "./xml-wordlist.ts";
 
 /**
  * Wire protocol version spoken by `tsoikko-fi serve`.
@@ -46,6 +47,15 @@ export interface ServeBuildRequest {
     dataDir?: string;
     extraWordlistPaths?: string[];
     extraWordlistXmls?: string[];
+    overrideWordlistPaths?: string[];
+    overrideWordlistXmls?: string[];
+    excludeWordIds?: string[];
+    excludeWords?: WordMatchRule[];
+    autocorrectXmlPath?: string;
+    autocorrectXml?: string;
+    extraAutocorrectPaths?: string[];
+    extraAutocorrectXmls?: string[];
+    extraAutocorrectEntries?: AutocorrectEntry[];
     extraUsage?: string[];
     style?: string[];
     sourceid?: boolean;
