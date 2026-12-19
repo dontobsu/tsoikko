@@ -9,10 +9,7 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import {
-    BoundedCache,
-    Voikko,
-} from "../../packages/core/src/index.ts";
+import { Voikko } from "../../packages/core/src/index.ts";
 import {
     compileFinnishDictionary,
     loadDefaultInflectionTypes,
@@ -119,13 +116,13 @@ function main(): void {
         `spell_uncached:   ${spellUncachedMs.toFixed(1)} ms (${Math.round((spellTotal * 1000) / spellUncachedMs).toLocaleString()} words/s, ${spellTotal} checks, ok=${okCount})`,
     );
 
-    // 2. spell() cached realistic document workload (consumer-provided BoundedCache over 40k checks)
+    // 2. spell() cached realistic document workload (consumer-provided Map over 40k checks)
     const voikkoCached = new Voikko(voikko.transducer, {
         autocorrVfst: autocorrBytes,
         caches: {
-            spell: new BoundedCache<boolean>(8192),
-            grammarToken: new BoundedCache(8192),
-            dotWord: new BoundedCache<boolean>(2048),
+            spell: new Map<string, boolean>(),
+            grammarToken: new Map(),
+            dotWord: new Map<string, boolean>(),
         },
     });
     const docWords: string[] = [];

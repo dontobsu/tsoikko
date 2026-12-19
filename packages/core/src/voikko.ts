@@ -67,7 +67,7 @@ export interface VoikkoOptions {
 		| UnweightedTransducerData
 		| null;
 	/**
-	 * Optional caches (compatible with `Map`, `LRUCache`, or `BoundedCache`).
+	 * Optional caches (compatible with `Map` or `lru-cache`'s `LRUCache`).
 	 * Disabled by default.
 	 */
 	readonly caches?: VoikkoCaches;

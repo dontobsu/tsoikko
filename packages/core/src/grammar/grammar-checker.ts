@@ -43,7 +43,7 @@ import { appendSortedGrammarError } from "./types.ts";
 import { VfstAutocorrectCheck } from "./vfst-autocorrect-check.ts";
 
 export interface GrammarCheckerCaches {
-	readonly grammarToken?: CacheStore<unknown> | null;
+	readonly grammarToken?: CacheStore<NonNullable<unknown>, unknown> | null;
 	readonly dotWord?: CacheStore<boolean> | null;
 }
 
@@ -96,7 +96,7 @@ export class FinnishGrammarChecker {
 	private readonly analyzer: FinnishVfstAnalyzer;
 	private readonly options: VoikkoRuntimeOptions;
 	private readonly autocorrectCheck: VfstAutocorrectCheck | null;
-	private readonly tokenCache: CacheStore<unknown> | null;
+	private readonly tokenCache: CacheStore<NonNullable<unknown>, unknown> | null;
 	private readonly dotWordCache: CacheStore<boolean> | null;
 
 	constructor(

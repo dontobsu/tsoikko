@@ -180,5 +180,31 @@ LEXICON Root
         assert.equal(suggestMap.size, 0);
         assert.equal(grammarTokenMap.size, 0);
         assert.equal(dotWordMap.size, 0);
+
+        // Also accepts non-nullish-constrained caches (e.g. lru-cache's LRUCache<string, {}>)
+        class NonNullishCache<V extends NonNullable<unknown>> {
+            private readonly map = new Map<string, V>();
+            get(key: string): V | undefined {
+                return this.map.get(key);
+            }
+            set(key: string, value: V): this {
+                this.map.set(key, value);
+                return this;
+            }
+            clear(): void {
+                this.map.clear();
+            }
+            get size(): number {
+                return this.map.size;
+            }
+        }
+        const lruLike = new NonNullishCache<NonNullable<unknown>>();
+        const voikkoLru = new Voikko(bytes, {
+            caches: { grammarToken: lruLike },
+        });
+        voikkoLru.grammarErrors("Kissa on kotona.");
+        assert.ok(lruLike.size > 0);
+        voikkoLru.clearCaches();
+        assert.equal(lruLike.size, 0);
     });
 });

@@ -22,7 +22,6 @@ export {
 	type TokenType,
 } from "./tokenizer/tokenizer.ts";
 export {
-	BoundedCache,
 	type CacheStore,
 	type VoikkoCaches,
 } from "./utils/cache.ts";

@@ -17,16 +17,16 @@ Not affiliated with or endorsed by the Voikko project.
 
 ```ts
 import { readFileSync } from "node:fs";
-import { BoundedCache, Voikko } from "@tsoikko/core";
+import { Voikko } from "@tsoikko/core";
 
 const voikko = new Voikko(readFileSync("mor.vfst"), {
   autocorrVfst: readFileSync("autocorr.vfst"), // optional
   caches: {
-    // Optional; all caches default to disabled. Accepts Map, LRUCache, or BoundedCache.
-    spell: new BoundedCache<boolean>(8192),
-    suggest: new BoundedCache<readonly string[]>(1024),
-    grammarToken: new BoundedCache(8192),
-    dotWord: new BoundedCache<boolean>(2048),
+    // Optional; all caches default to disabled. Accepts Map or LRUCache (lru-cache).
+    spell: new Map<string, boolean>(),
+    suggest: new Map<string, readonly string[]>(),
+    grammarToken: new Map(),
+    dotWord: new Map<string, boolean>(),
   },
 });
 

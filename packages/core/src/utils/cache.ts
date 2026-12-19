@@ -4,11 +4,10 @@
  */
 
 /**
- * Minimal cache interface compatible with `Map<string, V>`, `lru-cache`'s `LRUCache`,
- * and `BoundedCache<V>`.
+ * Minimal cache interface compatible with `Map<string, V>` and `lru-cache`'s `LRUCache`.
  */
-export interface CacheStore<V> {
-	get(key: string): V | undefined;
+export interface CacheStore<V, R = V> {
+	get(key: string): R | undefined;
 	set(key: string, value: V): unknown;
 	clear(): void;
 }
@@ -22,53 +21,11 @@ export interface VoikkoCaches {
 	readonly spell?: CacheStore<boolean>;
 	/** Cache for `voikko.suggest(word)`. */
 	readonly suggest?: CacheStore<readonly string[]>;
-	/** Opaque cache for word-level grammar analysis inside `voikko.grammarErrors()`. */
-	readonly grammarToken?: CacheStore<unknown>;
+	/**
+	 * Opaque cache for word-level grammar analysis inside `voikko.grammarErrors()`.
+	 * Accepts both `LRUCache<string, {}>` (which requires non-nullish values) and `Map`.
+	 */
+	readonly grammarToken?: CacheStore<NonNullable<unknown>, unknown>;
 	/** Cache for abbreviation dot checks (`"word." -> boolean`) during `grammarErrors()` sentence splitting. */
 	readonly dotWord?: CacheStore<boolean>;
-}
-
-/**
- * Lightweight two-generation bounded `CacheStore<V>` with O(1) lookup and
- * strictly bounded memory (`<= 2 * maxEntriesPerGen` entries).
- */
-export class BoundedCache<V = unknown> implements CacheStore<V> {
-	private current = new Map<string, V>();
-	private previous = new Map<string, V>();
-	private readonly maxEntriesPerGen: number;
-
-	constructor(maxEntriesPerGen: number = 8192) {
-		this.maxEntriesPerGen = maxEntriesPerGen > 0 ? maxEntriesPerGen : 1;
-	}
-
-	get(key: string): V | undefined {
-		const hit = this.current.get(key);
-		if (hit !== undefined) {
-			return hit;
-		}
-		const prevHit = this.previous.get(key);
-		if (prevHit !== undefined) {
-			this.set(key, prevHit);
-			return prevHit;
-		}
-		return undefined;
-	}
-
-	has(key: string): boolean {
-		return this.current.has(key) || this.previous.has(key);
-	}
-
-	set(key: string, value: V): this {
-		if (this.current.size >= this.maxEntriesPerGen && !this.current.has(key)) {
-			this.previous = this.current;
-			this.current = new Map<string, V>();
-		}
-		this.current.set(key, value);
-		return this;
-	}
-
-	clear(): void {
-		this.current.clear();
-		this.previous.clear();
-	}
 }

@@ -104,7 +104,7 @@ function unpackTokenFlags(token: GrammarToken, flags: number): void {
 export function analyseToken(
 	analyzer: FinnishVfstAnalyzer,
 	token: GrammarToken,
-	tokenCache?: CacheStore<unknown> | null,
+	tokenCache?: CacheStore<NonNullable<unknown>, unknown> | null,
 ): void {
 	let lowerKey: string | null = null;
 	if (token.type === "word" && tokenCache != null) {
@@ -303,7 +303,7 @@ export function analyseSentence(
 	sentencePos: number,
 	sentenceType: SentenceType,
 	tokenizerOptions: TokenizerOptions,
-	tokenCache?: CacheStore<unknown> | null,
+	tokenCache?: CacheStore<NonNullable<unknown>, unknown> | null,
 ): GrammarSentence | null {
 	const tokens: GrammarToken[] = [];
 	const textlen = sentenceText.length;
@@ -382,7 +382,7 @@ export function analyseParagraph(
 	analyzer: FinnishVfstAnalyzer,
 	text: string,
 	sentenceOptions?: SentenceOptions,
-	tokenCache?: CacheStore<unknown> | null,
+	tokenCache?: CacheStore<NonNullable<unknown>, unknown> | null,
 ): GrammarParagraph | null {
 	const textlen = text.length;
 	if (textlen === 0) {
